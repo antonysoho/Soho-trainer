@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Pixel Widgets</string>
+    <string name="widget_photo_frame_label">Pixel Фоторамка</string>
+    <string name="widget_photo_frame_desc">Галерея, смена по расписанию и облачные альбомы в стиле Material You</string>
+    <string name="widget_battery_label">Заряд устройств</string>
+    <string name="widget_battery_desc">Батарея Pixel, наушников и умных часов в реальном времени</string>
+    <string name="widget_media_label">Плеер &amp; Spotify</string>
+    <string name="widget_media_desc">Управление воспроизведением и быстрые плейлисты Spotify</string>
+    <string name="widget_health_label">Health &amp; Fitbit</string>
+    <string name="widget_health_desc">Шаги, пульс, сон и калории из Google Health Connect для Fitbit</string>
+    <string name="widget_poke_label">Поке-Ловец</string>
+    <string name="widget_poke_desc">Мини-игра ловли существ и любимый питомец на скринсейвере</string>
+    <string name="notification_listener_label">Pixel Widgets — Менеджер медиа</string>
+</resources>
