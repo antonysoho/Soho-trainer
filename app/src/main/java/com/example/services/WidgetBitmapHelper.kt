@@ -317,4 +317,186 @@ object WidgetBitmapHelper {
 
     return bmp
   }
+
+  /**
+   * Generates a 20-frame organic life-cycle animation for the home-screen ViewFlipper widget:
+   *  - Frames 0..3:   Walking / moving across the habitat
+   *  - Frames 4..7:   Jumping / hopping with squash & stretch
+   *  - Frames 8..13:  Smooth 360-degree spin around its vertical axis
+   *  - Frames 14..16: Playful sway & sparkle
+   *  - Frames 17..19: Resting / sleeping with rising Zzz
+   * Uses RGB_565 (104x104 -> ~430KB total for all 20 frames) to stay well within AppWidget IPC limits.
+   */
+  fun renderPokemonAnimationFrames(
+    pokemon: Gen1Pokemon,
+    spriteBitmap: Bitmap?,
+    habitat: HabitatTheme,
+    isWild: Boolean = false,
+    frameSizePx: Int = 104,
+  ): List<Bitmap> {
+    val s = frameSizePx.coerceIn(72, 128)
+    val baseSprite =
+      spriteBitmap ?: renderPokemonSceneBitmap(
+        pokemon = pokemon,
+        spriteBitmap = null,
+        habitat = null,
+        sizePx = 96,
+        isWild = false,
+      )
+
+    // Pre-render the static habitat backdrop once so per-frame drawing is instant
+    val backdrop = Bitmap.createBitmap(s, s, Bitmap.Config.RGB_565)
+    run {
+      val c = Canvas(backdrop)
+      c.drawColor(0xFF0E0F11.toInt())
+      val bgPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+          shader =
+            LinearGradient(
+              0f,
+              0f,
+              0f,
+              s.toFloat(),
+              habitat.bgTopHex.toInt(),
+              habitat.bgBottomHex.toInt(),
+              Shader.TileMode.CLAMP,
+            )
+        }
+      c.drawRoundRect(RectF(0f, 0f, s.toFloat(), s.toFloat()), s * 0.18f, s * 0.18f, bgPaint)
+
+      val dotPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+          color = if (habitat == HabitatTheme.NOTHING_PAPER) 0x22111214 else 0x1EFFFFFF
+        }
+      val step = s / 8f
+      var y = step
+      while (y < s - step * 0.5f) {
+        var x = step
+        while (x < s - step * 0.5f) {
+          c.drawCircle(x, y, s * 0.012f, dotPaint)
+          x += step
+        }
+        y += step
+      }
+    }
+
+    val pixelPaint = Paint().apply { isFilterBitmap = false }
+    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val zPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (habitat == HabitatTheme.NOTHING_PAPER) 0xFF111214.toInt() else 0xFFF3F3F1.toInt()
+        textSize = s * 0.15f
+        isFakeBoldText = true
+      }
+    val accentPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFD71921.toInt()
+      }
+
+    return (0 until 20).map { f ->
+      val frame = backdrop.copy(Bitmap.Config.RGB_565, true)
+      val canvas = Canvas(frame)
+
+      var dx = 0f
+      var dy = 0f
+      var scaleX = 1f
+      var scaleY = 1f
+      var rotDeg = 0f
+      var showSleepZ = 0
+      var showSparkle = false
+
+      if (isWild) {
+        // Excited wild encounter hop & pulse
+        val phase = f % 4
+        dy = when (phase) {
+          0 -> 0f
+          1 -> -s * 0.10f
+          2 -> -s * 0.04f
+          else -> s * 0.02f
+        }
+        scaleX = if (phase == 3) 1.08f else if (phase == 1) 0.94f else 1f
+        scaleY = if (phase == 3) 0.92f else if (phase == 1) 1.06f else 1f
+        dx = sin(f * 0.8) .toFloat() * s * 0.05f
+      } else {
+        when (f) {
+          // 0..3: Walk / Patrol
+          0 -> { dx = -s * 0.09f; dy = 0f }
+          1 -> { dx = -s * 0.03f; dy = -s * 0.05f; rotDeg = -4f }
+          2 -> { dx = s * 0.07f; dy = 0f; rotDeg = 3f }
+          3 -> { dx = s * 0.03f; dy = -s * 0.04f; rotDeg = -2f }
+          // 4..7: Squat -> High Jump -> Land
+          4 -> { dy = s * 0.05f; scaleX = 1.12f; scaleY = 0.86f }
+          5 -> { dy = -s * 0.16f; scaleX = 0.92f; scaleY = 1.08f; showSparkle = true }
+          6 -> { dy = -s * 0.11f; scaleX = 0.96f; scaleY = 1.04f }
+          7 -> { dy = s * 0.04f; scaleX = 1.10f; scaleY = 0.88f }
+          // 8..13: Organic 360° spin around vertical axis
+          8 -> { scaleX = 0.72f; dy = -s * 0.04f }
+          9 -> { scaleX = 0.24f; dy = -s * 0.06f }
+          10 -> { scaleX = -0.68f; dy = -s * 0.06f }
+          11 -> { scaleX = -1.0f; dy = -s * 0.04f; showSparkle = true }
+          12 -> { scaleX = -0.32f; dy = -s * 0.05f }
+          13 -> { scaleX = 0.65f; dy = -s * 0.02f }
+          // 14..16: Playful sway & dance
+          14 -> { rotDeg = -9f; dx = -s * 0.04f; showSparkle = true }
+          15 -> { rotDeg = 9f; dx = s * 0.04f; dy = -s * 0.04f }
+          16 -> { rotDeg = -5f; showSparkle = true }
+          // 17..19: Rest / Sleep with rising Zzz
+          17 -> { dy = s * 0.06f; scaleX = 1.05f; scaleY = 0.90f; showSleepZ = 1 }
+          18 -> { dy = s * 0.07f; scaleX = 1.07f; scaleY = 0.87f; showSleepZ = 2 }
+          else -> { dy = s * 0.05f; scaleX = 1.03f; scaleY = 0.92f; showSleepZ = 3 }
+        }
+      }
+
+      // Ground shadow under Pokemon (shrinks when jumping)
+      val shadowFactor = (1f + dy / (s * 0.35f)).coerceIn(0.55f, 1.15f)
+      shadowPaint.color = if (isWild) 0x55D71921 else 0x44000000
+      val shCx = s / 2f + dx
+      val shCy = s * 0.82f
+      canvas.drawOval(
+        RectF(
+          shCx - s * 0.24f * shadowFactor,
+          shCy - s * 0.05f * shadowFactor,
+          shCx + s * 0.24f * shadowFactor,
+          shCy + s * 0.05f * shadowFactor,
+        ),
+        shadowPaint,
+      )
+
+      // Draw transformed Pokemon sprite
+      canvas.save()
+      val cx = s / 2f + dx
+      val cy = s * 0.50f + dy
+      canvas.translate(cx, cy)
+      canvas.rotate(rotDeg)
+      canvas.scale(scaleX, scaleY)
+      val halfBox = s * 0.38f
+      val dest = RectF(-halfBox, -halfBox, halfBox, halfBox)
+      canvas.drawBitmap(baseSprite, null, dest, pixelPaint)
+      canvas.restore()
+
+      // Sleep Zzz indicator
+      if (showSleepZ > 0) {
+        val zText = when (showSleepZ) {
+          1 -> "z"
+          2 -> "zZ"
+          else -> "Zzz"
+        }
+        canvas.drawText(zText, s * 0.64f, s * (0.28f - showSleepZ * 0.03f), zPaint)
+      }
+
+      // Playful crimson dot sparkle
+      if (showSparkle) {
+        canvas.drawCircle(s * 0.78f, s * 0.22f, s * 0.035f, accentPaint)
+        canvas.drawCircle(s * 0.20f, s * 0.26f, s * 0.025f, accentPaint)
+      }
+
+      // Wild encounter pulsing corner indicator
+      if (isWild) {
+        val r = if (f % 2 == 0) s * 0.075f else s * 0.05f
+        canvas.drawCircle(s * 0.84f, s * 0.16f, r, accentPaint)
+      }
+
+      frame
+    }
+  }
 }

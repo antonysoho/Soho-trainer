@@ -1,10 +1,7 @@
 package com.example.ui.screens
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CatchingPokemon
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,7 +40,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,7 +48,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -64,11 +58,11 @@ import com.example.data.model.Gen1Pokemon
 import com.example.data.model.HabitatTheme
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokeGameState
+import com.example.data.model.ScreensaverMood
 import com.example.services.PokemonSpriteService
-import com.example.services.WidgetBitmapHelper
+import com.example.ui.components.AnimatedPokemonHabitatStage
 import com.example.ui.theme.NothingChalk
 import com.example.ui.theme.NothingRed
-import java.io.File
 
 private enum class PokedexFilter(val label: String) {
   ALL("Все 151"),
@@ -79,36 +73,20 @@ private enum class PokedexFilter(val label: String) {
 @Composable
 fun PokeDexGameScreen(
   state: PokeGameState,
-  onTriggerWildSpawn: () -> Unit,
   onCatchWild: () -> Unit,
   onAcknowledgeCaught: () -> Unit,
   onSetScreensaver: (Int) -> Unit,
   onSelectHabitat: (HabitatTheme) -> Unit,
 ) {
-  val context = LocalContext.current
   var query by remember { mutableStateOf("") }
   var filter by remember { mutableStateOf(PokedexFilter.ALL) }
+  var currentMood by remember { mutableStateOf(ScreensaverMood.WALK) }
 
   val activeDex = state.wildSpawnDexNumber ?: state.justCaughtDexNumber ?: state.screensaverDexNumber
   val activePokemon = PokeGameCatalog.findByDex(activeDex)
   val isWild = state.wildSpawnDexNumber != null
   val isJustCaught = state.justCaughtDexNumber != null
   val xpGoal = PokeGameCatalog.xpForNextLevel(state.trainerLevel)
-
-  val stageSprite by produceState<Bitmap?>(initialValue = null, key1 = activeDex) {
-    value = PokemonSpriteService(context).ensureSpriteCached(activeDex)
-  }
-
-  val stageArt =
-    remember(activeDex, stageSprite, state.habitatTheme, isWild) {
-      WidgetBitmapHelper.renderPokemonSceneBitmap(
-        pokemon = activePokemon,
-        spriteBitmap = stageSprite,
-        habitat = state.habitatTheme,
-        sizePx = 280,
-        isWild = isWild,
-      ).asImageBitmap()
-    }
 
   val filteredList =
     remember(query, filter, state.caughtEntries) {
@@ -178,7 +156,7 @@ fun PokeDexGameScreen(
       }
     }
 
-    // 2. Active Stage (Wild Encounter or Screensaver)
+    // 2. Animated Live Stage (Wild Encounter or Animated Screensaver)
     item {
       Surface(
         shape = RoundedCornerShape(26.dp),
@@ -197,7 +175,7 @@ fun PokeDexGameScreen(
                   when {
                     isWild -> "ДИКИЙ ПОЯВИЛСЯ"
                     isJustCaught -> "ПОЙМАН!"
-                    else -> "СКРИНСЕЙВЕР 1×1"
+                    else -> "СКРИНСЕЙВЕР · ${currentMood.label.uppercase()}"
                   },
                 color = if (isWild) NothingChalk else Color.Black,
                 style = MaterialTheme.typography.labelMedium,
@@ -216,11 +194,12 @@ fun PokeDexGameScreen(
           Spacer(modifier = Modifier.height(12.dp))
 
           Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(
-              bitmap = stageArt,
-              contentDescription = activePokemon.nameRu,
-              filterQuality = FilterQuality.None,
-              modifier = Modifier.size(118.dp).clip(RoundedCornerShape(22.dp)),
+            AnimatedPokemonHabitatStage(
+              pokemon = activePokemon,
+              habitat = state.habitatTheme,
+              isWild = isWild,
+              modifier = Modifier.size(124.dp),
+              onMoodChanged = { currentMood = it },
             )
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -235,53 +214,39 @@ fun PokeDexGameScreen(
                 text =
                   when {
                     isWild -> "Нажмите кнопку ниже или прямо на виджет 1×1, чтобы поймать!"
-                    isJustCaught -> "Отличная поимка! Можете сразу поставить его на скринсейвер."
-                    else -> "Периодически на виджете появляется новый дикий покемон."
+                    isJustCaught -> "Отличная поимка! Через мгновение вернётся скринсейвер."
+                    else -> "Дикие покемоны появляются на виджете случайно раз в 1–3 часа."
                   },
                 style = MaterialTheme.typography.bodyMedium,
               )
             }
           }
 
-          Spacer(modifier = Modifier.height(14.dp))
-
-          when {
-            isWild -> {
-              Button(
-                onClick = onCatchWild,
-                colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
-                modifier = Modifier.fillMaxWidth().testTag("poke_catch_one_tap_btn"),
-              ) {
-                Icon(Icons.Rounded.CatchingPokemon, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Поймать ${activePokemon.nameRu} в 1 касание!")
-              }
+          if (isWild) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Button(
+              onClick = onCatchWild,
+              colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
+              modifier = Modifier.fillMaxWidth().testTag("poke_catch_one_tap_btn"),
+            ) {
+              Icon(Icons.Rounded.CatchingPokemon, contentDescription = null)
+              Spacer(modifier = Modifier.width(8.dp))
+              Text("Поймать ${activePokemon.nameRu} в 1 касание!")
             }
-            isJustCaught -> {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                  onClick = { onSetScreensaver(activePokemon.dexNumber) },
-                  colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
-                  modifier = Modifier.weight(1f),
-                ) {
-                  Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(18.dp))
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Text("На скринсейвер")
-                }
-                OutlinedButton(onClick = onAcknowledgeCaught) {
-                  Text("Готово")
-                }
-              }
-            }
-            else -> {
+          } else if (isJustCaught) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               Button(
-                onClick = onTriggerWildSpawn,
+                onClick = { onSetScreensaver(activePokemon.dexNumber) },
                 colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
-                modifier = Modifier.fillMaxWidth().testTag("poke_spawn_btn"),
+                modifier = Modifier.weight(1f),
               ) {
-                Icon(Icons.Rounded.Search, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Приманить дикого покемона на виджет")
+                Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("На скринсейвер")
+              }
+              OutlinedButton(onClick = onAcknowledgeCaught) {
+                Text("К скринсейверу")
               }
             }
           }
@@ -333,7 +298,7 @@ fun PokeDexGameScreen(
         OutlinedTextField(
           value = query,
           onValueChange = { query = it },
-          label = { Text("Поиск по имени или номеру (#025, Пикачу)") },
+          label = { Text("Поиск по имени или номеру (#001, Бульбазавр)") },
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("pokedex_search_input"),
         )

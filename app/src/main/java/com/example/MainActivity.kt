@@ -277,7 +277,6 @@ private fun PixelWidgetsRoot(
               onMediaPrev = viewModel::mediaPrevious,
               onMediaNext = viewModel::mediaNext,
               onPokeTap = viewModel::pokeWidgetTap,
-              onPokeSpawnWild = viewModel::pokeTriggerWildSpawn,
               onToggleNote = viewModel::toggleNothingNote,
               onCycleProgressMode = viewModel::cycleNothingProgressMode,
             )
@@ -350,7 +349,6 @@ private fun PixelWidgetsRoot(
           composable<RoutePoke> {
             PokeDexGameScreen(
               state = pokeState,
-              onTriggerWildSpawn = viewModel::pokeTriggerWildSpawn,
               onCatchWild = viewModel::pokeCatchWild,
               onAcknowledgeCaught = viewModel::pokeAcknowledgeCaught,
               onSetScreensaver = viewModel::pokeSetScreensaver,

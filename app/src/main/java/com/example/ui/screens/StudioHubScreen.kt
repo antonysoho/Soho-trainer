@@ -79,7 +79,6 @@ fun StudioHubScreen(
   onMediaPrev: () -> Unit,
   onMediaNext: () -> Unit,
   onPokeTap: () -> Unit,
-  onPokeSpawnWild: () -> Unit,
   onToggleNote: (String) -> Unit,
   onCycleProgressMode: () -> Unit,
 ) {
@@ -222,7 +221,6 @@ fun StudioHubScreen(
             state = pokeState,
             previewSize = previewSize,
             onTapWidget = onPokeTap,
-            onSpawnWild = onPokeSpawnWild,
           )
         }
       }

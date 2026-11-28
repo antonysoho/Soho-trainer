@@ -13,12 +13,11 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
-import androidx.glance.Image
-import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
@@ -45,11 +44,13 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.example.MainActivity
+import com.example.R
 import com.example.data.local.WidgetSuiteRepository
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokeGameState
 import com.example.services.PokemonSpriteService
 import com.example.services.WidgetBitmapHelper
+import kotlinx.coroutines.delay
 
 class PokeCatchWidgetReceiver : GlanceAppWidgetReceiver() {
   override val glanceAppWidget: GlanceAppWidget = PokeCatchWidget()
@@ -63,22 +64,41 @@ class PokeTapWidgetAction : ActionCallback {
   ) {
     val mode = parameters[KEY_MODE] ?: "tap"
     val repo = WidgetSuiteRepository(context)
-    val updated =
-      repo.updatePokeGame { state ->
-        when {
-          mode == "pin_caught" && state.justCaughtDexNumber != null ->
-            PokeGameCatalog.setScreensaverPokemon(state, state.justCaughtDexNumber)
-          state.wildSpawnDexNumber != null ->
-            PokeGameCatalog.catchWildPokemon(state)
-          state.justCaughtDexNumber != null ->
-            PokeGameCatalog.acknowledgeCaught(state)
-          else ->
-            PokeGameCatalog.maybeAutoSpawn(state)
+    val spriteService = PokemonSpriteService(context)
+
+    val before = repo.getPokeGameState()
+    if (mode == "pin_caught" && before.justCaughtDexNumber != null) {
+      val pinned = repo.updatePokeGame { PokeGameCatalog.setScreensaverPokemon(it, it.justCaughtDexNumber ?: it.screensaverDexNumber) }
+      spriteService.ensureSpriteCached(pinned.screensaverDexNumber)
+      WidgetUpdateCoordinator.updatePokeWidget(context)
+      return
+    }
+
+    if (before.wildSpawnDexNumber != null) {
+      // Catch in 1 tap -> show caught banner briefly -> auto return to animated screensaver!
+      val caughtState = repo.updatePokeGame { PokeGameCatalog.catchWildPokemon(it) }
+      caughtState.justCaughtDexNumber?.let { spriteService.ensureSpriteCached(it) }
+      WidgetUpdateCoordinator.updatePokeWidget(context)
+
+      delay(2_200L)
+      val restored =
+        repo.updatePokeGame { cur ->
+          if (cur.justCaughtDexNumber == caughtState.justCaughtDexNumber) {
+            PokeGameCatalog.acknowledgeCaught(cur)
+          } else {
+            cur
+          }
         }
-      }
-    val nextDex = updated.wildSpawnDexNumber ?: updated.justCaughtDexNumber ?: updated.screensaverDexNumber
-    PokemonSpriteService(context).ensureSpriteCached(nextDex)
-    PokeCatchWidget().update(context, glanceId)
+      spriteService.ensureSpriteCached(restored.screensaverDexNumber)
+      WidgetUpdateCoordinator.updatePokeWidget(context)
+    } else if (before.justCaughtDexNumber != null) {
+      val restored = repo.updatePokeGame { PokeGameCatalog.acknowledgeCaught(it) }
+      spriteService.ensureSpriteCached(restored.screensaverDexNumber)
+      WidgetUpdateCoordinator.updatePokeWidget(context)
+    } else {
+      repo.updatePokeGame { PokeGameCatalog.maybeAutoSpawn(it) }
+      WidgetUpdateCoordinator.updatePokeWidget(context)
+    }
   }
 
   companion object {
@@ -102,14 +122,22 @@ class PokeCatchWidget : GlanceAppWidget() {
     val pokemon = PokeGameCatalog.findByDex(activeDex)
     val spriteBmp = PokemonSpriteService(context).ensureSpriteCached(activeDex)
 
-    val sceneBitmap: Bitmap =
-      WidgetBitmapHelper.renderPokemonSceneBitmap(
+    val frames: List<Bitmap> =
+      WidgetBitmapHelper.renderPokemonAnimationFrames(
         pokemon = pokemon,
         spriteBitmap = spriteBmp,
         habitat = state.habitatTheme,
-        sizePx = 220,
         isWild = state.wildSpawnDexNumber != null,
+        frameSizePx = 104,
       )
+
+    val stageRemoteViews =
+      RemoteViews(context.packageName, R.layout.widget_poke_animated_stage).apply {
+        FRAME_VIEW_IDS.forEachIndexed { idx, viewId ->
+          val bmp = frames.getOrNull(idx) ?: frames.first()
+          setImageViewBitmap(viewId, bmp)
+        }
+      }
 
     provideContent {
       GlanceTheme {
@@ -117,7 +145,7 @@ class PokeCatchWidget : GlanceAppWidget() {
           context = context,
           state = state,
           activeDex = activeDex,
-          sceneBitmap = sceneBitmap,
+          stageRemoteViews = stageRemoteViews,
         )
       }
     }
@@ -144,6 +172,30 @@ class PokeCatchWidget : GlanceAppWidget() {
         DpSize(240.dp, 110.dp), // 4x2
         DpSize(240.dp, 200.dp), // 4x3+
       )
+
+    private val FRAME_VIEW_IDS =
+      intArrayOf(
+        R.id.poke_frame_0,
+        R.id.poke_frame_1,
+        R.id.poke_frame_2,
+        R.id.poke_frame_3,
+        R.id.poke_frame_4,
+        R.id.poke_frame_5,
+        R.id.poke_frame_6,
+        R.id.poke_frame_7,
+        R.id.poke_frame_8,
+        R.id.poke_frame_9,
+        R.id.poke_frame_10,
+        R.id.poke_frame_11,
+        R.id.poke_frame_12,
+        R.id.poke_frame_13,
+        R.id.poke_frame_14,
+        R.id.poke_frame_15,
+        R.id.poke_frame_16,
+        R.id.poke_frame_17,
+        R.id.poke_frame_18,
+        R.id.poke_frame_19,
+      )
   }
 }
 
@@ -152,7 +204,7 @@ private fun PokeCatchWidgetContent(
   context: Context,
   state: PokeGameState,
   activeDex: Int,
-  sceneBitmap: Bitmap,
+  stageRemoteViews: RemoteViews,
 ) {
   val size = LocalSize.current
   val isTiny1x1 = size.width < 100.dp && size.height < 100.dp
@@ -164,7 +216,7 @@ private fun PokeCatchWidgetContent(
   val launchAppIntent =
     Intent(context, MainActivity::class.java).apply { putExtra("open_tab", "poke") }
 
-  // If wild or just caught, tapping the widget catches / acknowledges directly in 1 tap!
+  // Wild/justCaught taps execute catch & return to screensaver; screensaver taps open Pokédex
   val rootAction =
     if (isWild || isJustCaught) {
       actionRunCallback<PokeTapWidgetAction>(actionParametersOf(PokeTapWidgetAction.KEY_MODE to "tap"))
@@ -173,7 +225,6 @@ private fun PokeCatchWidgetContent(
     }
 
   if (isTiny1x1) {
-    // Pure 1x1 Nothing OS Pixel Sprite Tile
     Box(
       modifier =
         GlanceModifier
@@ -183,11 +234,9 @@ private fun PokeCatchWidgetContent(
           .clickable(rootAction),
       contentAlignment = Alignment.Center,
     ) {
-      Image(
-        provider = ImageProvider(sceneBitmap),
-        contentDescription = pokemon.nameRu,
-        modifier = GlanceModifier.fillMaxSize().padding(4.dp).cornerRadius(18.dp),
-      )
+      Box(modifier = GlanceModifier.fillMaxSize().padding(3.dp)) {
+        AndroidRemoteViews(remoteViews = stageRemoteViews, modifier = GlanceModifier.fillMaxSize())
+      }
       if (isWild) {
         Box(
           modifier = GlanceModifier.fillMaxSize().padding(6.dp),
@@ -274,11 +323,11 @@ private fun PokeCatchWidgetContent(
       modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Image(
-        provider = ImageProvider(sceneBitmap),
-        contentDescription = pokemon.nameRu,
+      Box(
         modifier = GlanceModifier.size(if (isCompact2x2) 64.dp else 82.dp).cornerRadius(16.dp),
-      )
+      ) {
+        AndroidRemoteViews(remoteViews = stageRemoteViews, modifier = GlanceModifier.fillMaxSize())
+      }
       if (!isCompact2x2) {
         Spacer(modifier = GlanceModifier.width(10.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
@@ -297,8 +346,8 @@ private fun PokeCatchWidgetContent(
             text =
               when {
                 isWild -> "НАЖМИ, ЧТОБЫ ПОЙМАТЬ"
-                isJustCaught -> "ДОБАВЛЕН В ПОКЕДЕКС!"
-                else -> "СКРИНСЕЙВЕР · LV.${state.trainerLevel}"
+                isJustCaught -> "ПОЙМАН! ВОЗВРАТ..."
+                else -> "ЖИВОЙ СКРИНСЕЙВЕР · LV.${state.trainerLevel}"
               },
             maxLines = 2,
             style = TextStyle(
@@ -309,25 +358,6 @@ private fun PokeCatchWidgetContent(
             ),
           )
         }
-      }
-    }
-
-    if (isJustCaught && !isCompact2x2) {
-      Spacer(modifier = GlanceModifier.height(6.dp))
-      Box(
-        modifier =
-          GlanceModifier
-            .fillMaxWidth()
-            .background(ColorProvider(Color(0xFF1D1E22)))
-            .cornerRadius(12.dp)
-            .padding(vertical = 5.dp)
-            .clickable(actionRunCallback<PokeTapWidgetAction>(actionParametersOf(PokeTapWidgetAction.KEY_MODE to "pin_caught"))),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          text = "★ НА СКРИНСЕЙВЕР",
-          style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Bold),
-        )
       }
     }
   }

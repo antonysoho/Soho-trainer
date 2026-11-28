@@ -4,6 +4,11 @@ import kotlin.random.Random
 
 object PokeGameCatalog {
 
+  // Fair random spawn window: between 60 minutes and 180 minutes (1-3 hours)
+  const val MIN_SPAWN_INTERVAL_MS = 60L * 60L * 1000L
+  const val MAX_SPAWN_INTERVAL_MS = 180L * 60L * 1000L
+  const val CAUGHT_BANNER_DURATION_MS = 3_500L
+
   private fun p(dex: Int, ru: String, en: String, type: PokemonType, rarity: CreatureRarity = CreatureRarity.COMMON) =
     Gen1Pokemon(dex, ru, en, type, rarity)
 
@@ -164,9 +169,14 @@ object PokeGameCatalog {
 
   private val byDex = gen1List.associateBy { it.dexNumber }
 
-  fun findByDex(dexNumber: Int): Gen1Pokemon = byDex[dexNumber] ?: byDex.getValue(25)
+  fun findByDex(dexNumber: Int): Gen1Pokemon = byDex[dexNumber] ?: byDex.getValue(1)
 
   fun xpForNextLevel(level: Int): Int = 100 + (level - 1) * 60
+
+  fun computeNextRandomSpawnTime(nowMillis: Long): Long {
+    val delayMs = Random.nextLong(MIN_SPAWN_INTERVAL_MS, MAX_SPAWN_INTERVAL_MS + 1L)
+    return nowMillis + delayMs
+  }
 
   fun spawnWildPokemon(state: PokeGameState, nowMillis: Long = System.currentTimeMillis()): PokeGameState {
     val roll = Random.nextFloat()
@@ -182,25 +192,42 @@ object PokeGameCatalog {
       wildSpawnDexNumber = chosen.dexNumber,
       wildSpawnedAtMillis = nowMillis,
       justCaughtDexNumber = null,
+      justCaughtAtMillis = 0L,
+      nextSpawnAtMillis = computeNextRandomSpawnTime(nowMillis),
     )
   }
 
   /**
-   * Automatically spawns a wild Pokemon when enough idle time has elapsed since the last spawn/catch.
+   * Reconciles expired "just caught" notifications back to the screensaver and
+   * schedules/triggers fair random wild Pokemon encounters (1-3 hours interval).
    */
   fun maybeAutoSpawn(state: PokeGameState, nowMillis: Long = System.currentTimeMillis()): PokeGameState {
-    if (state.wildSpawnDexNumber != null || state.justCaughtDexNumber != null) return state
-    val elapsedMs = nowMillis - state.wildSpawnedAtMillis
-    val cooldownMs = 15L * 60L * 1000L // 15 minutes
-    return if (state.wildSpawnedAtMillis == 0L || elapsedMs >= cooldownMs) {
-      spawnWildPokemon(state, nowMillis)
+    var cur = state
+
+    // Automatically return to screensaver if caught banner elapsed
+    if (cur.justCaughtDexNumber != null && (nowMillis - cur.justCaughtAtMillis) >= CAUGHT_BANNER_DURATION_MS) {
+      cur = cur.copy(justCaughtDexNumber = null, justCaughtAtMillis = 0L)
+    }
+
+    // If a wild encounter or short caught banner is active, keep it untouched
+    if (cur.wildSpawnDexNumber != null || cur.justCaughtDexNumber != null) {
+      return cur
+    }
+
+    // First-ever initialization: start peacefully on Bulbasaur screensaver and schedule first random spawn!
+    if (cur.nextSpawnAtMillis == 0L) {
+      return cur.copy(nextSpawnAtMillis = computeNextRandomSpawnTime(nowMillis))
+    }
+
+    return if (nowMillis >= cur.nextSpawnAtMillis) {
+      spawnWildPokemon(cur, nowMillis)
     } else {
-      state
+      cur
     }
   }
 
   /**
-   * 1-tap catch directly from the widget!
+   * 1-tap catch directly from the widget! Starts the next random 1-3h spawn timer immediately.
    */
   fun catchWildPokemon(state: PokeGameState, nowMillis: Long = System.currentTimeMillis()): PokeGameState {
     val wildDex = state.wildSpawnDexNumber ?: return state
@@ -226,14 +253,16 @@ object PokeGameCatalog {
       trainerXp = xp,
       totalCaught = state.totalCaught + 1,
       wildSpawnDexNumber = null,
-      wildSpawnedAtMillis = nowMillis,
+      wildSpawnedAtMillis = 0L,
+      nextSpawnAtMillis = computeNextRandomSpawnTime(nowMillis),
       justCaughtDexNumber = wildDex,
+      justCaughtAtMillis = nowMillis,
       caughtEntries = state.caughtEntries + (wildDex to newEntry),
     )
   }
 
   fun acknowledgeCaught(state: PokeGameState): PokeGameState {
-    return state.copy(justCaughtDexNumber = null)
+    return state.copy(justCaughtDexNumber = null, justCaughtAtMillis = 0L)
   }
 
   fun setScreensaverPokemon(state: PokeGameState, dexNumber: Int): PokeGameState {
@@ -241,7 +270,7 @@ object PokeGameCatalog {
     return state.copy(
       screensaverDexNumber = dexNumber,
       justCaughtDexNumber = null,
-      wildSpawnDexNumber = null,
+      justCaughtAtMillis = 0L,
     )
   }
 }

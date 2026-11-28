@@ -38,6 +38,7 @@ import com.example.services.PokemonSpriteService
 import com.example.services.WidgetWorkScheduler
 import com.example.widgets.WidgetUpdateCoordinator
 import java.util.UUID
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -137,7 +138,9 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   init {
     refreshAllTelemetry()
     viewModelScope.launch {
-      pokemonSpriteService.ensureSpriteCached(25)
+      // Cache starter #001 Bulbasaur sprite immediately and reconcile any expired banner
+      pokemonSpriteService.ensureSpriteCached(1)
+      repository.updatePokeGame { PokeGameCatalog.maybeAutoSpawn(it) }
     }
   }
 
@@ -409,28 +412,23 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
 
   fun openHealthConnect() = healthBridge.openHealthConnectSettings()
 
-  // --- Gen-1 Pokemon 1-Tap Catch & Screensaver Actions ---
-
-  fun pokeTriggerWildSpawn() {
-    viewModelScope.launch {
-      val updated = repository.updatePokeGame { PokeGameCatalog.spawnWildPokemon(it) }
-      updated.wildSpawnDexNumber?.let { dex ->
-        pokemonSpriteService.ensureSpriteCached(dex)
-        val p = PokeGameCatalog.findByDex(dex)
-        _statusBanner.value = "Появился дикий #${dex.toString().padStart(3, '0')} ${p.nameRu}! Нажмите, чтобы поймать."
-      }
-      WidgetUpdateCoordinator.updatePokeWidget(appContext)
-    }
-  }
+  // --- Gen-1 Pokemon Fair Random 1-Tap Catch & Animated Screensaver Actions ---
 
   fun pokeCatchWild() {
     viewModelScope.launch {
       val updated = repository.updatePokeGame { PokeGameCatalog.catchWildPokemon(it) }
-      updated.justCaughtDexNumber?.let { dex ->
-        pokemonSpriteService.ensureSpriteCached(dex)
-        val p = PokeGameCatalog.findByDex(dex)
-        _statusBanner.value = "Пойман #${dex.toString().padStart(3, '0')} ${p.nameRu}!"
-      }
+      val caughtDex = updated.justCaughtDexNumber ?: return@launch
+      pokemonSpriteService.ensureSpriteCached(caughtDex)
+      val p = PokeGameCatalog.findByDex(caughtDex)
+      _statusBanner.value = "Пойман #${caughtDex.toString().padStart(3, '0')} ${p.nameRu}!"
+      WidgetUpdateCoordinator.updatePokeWidget(appContext)
+
+      delay(2_200L)
+      val restored =
+        repository.updatePokeGame { cur ->
+          if (cur.justCaughtDexNumber == caughtDex) PokeGameCatalog.acknowledgeCaught(cur) else cur
+        }
+      pokemonSpriteService.ensureSpriteCached(restored.screensaverDexNumber)
       WidgetUpdateCoordinator.updatePokeWidget(appContext)
     }
   }
@@ -447,7 +445,15 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
     when {
       cur.wildSpawnDexNumber != null -> pokeCatchWild()
       cur.justCaughtDexNumber != null -> pokeAcknowledgeCaught()
-      else -> pokeTriggerWildSpawn()
+      else -> {
+        val nextMin = ((cur.nextSpawnAtMillis - System.currentTimeMillis()) / 60_000L).coerceAtLeast(1L)
+        _statusBanner.value =
+          if (cur.nextSpawnAtMillis > System.currentTimeMillis()) {
+            "Дикий покемон появится случайно примерно через $nextMin мин."
+          } else {
+            "Сканирование травы в фоне..."
+          }
+      }
     }
   }
 
@@ -457,7 +463,7 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
       pokemonSpriteService.ensureSpriteCached(dexNumber)
       WidgetUpdateCoordinator.updatePokeWidget(appContext)
       val name = PokeGameCatalog.findByDex(dexNumber).nameRu
-      _statusBanner.value = "$name установлен на скринсейвер виджета!"
+      _statusBanner.value = "$name установлен на живой скринсейвер!"
     }
   }
 

@@ -38,6 +38,14 @@ enum class HabitatTheme(val label: String, val bgTopHex: Long, val bgBottomHex: 
   GAMEBOY_POCKET("GameBoy Dot", 0xFF1F2B1EL, 0xFF101810L),
 }
 
+enum class ScreensaverMood(val label: String) {
+  WALK("Гуляет"),
+  JUMP("Прыгает"),
+  SPIN("Кружится"),
+  PLAY("Играет"),
+  SLEEP("Спит Zzz"),
+}
+
 @Serializable
 data class Gen1Pokemon(
   val dexNumber: Int,
@@ -59,11 +67,13 @@ data class PokeGameState(
   val trainerLevel: Int = 1,
   val trainerXp: Int = 0,
   val totalCaught: Int = 1,
-  val screensaverDexNumber: Int = 25, // Pikachu by default
+  val screensaverDexNumber: Int = 1, // #001 Bulbasaur as starter!
   val wildSpawnDexNumber: Int? = null,
   val wildSpawnedAtMillis: Long = 0L,
+  val nextSpawnAtMillis: Long = 0L,
   val justCaughtDexNumber: Int? = null,
+  val justCaughtAtMillis: Long = 0L,
   val habitatTheme: HabitatTheme = HabitatTheme.NOTHING_MATRIX,
   val caughtEntries: Map<Int, CaughtPokemonEntry> =
-    mapOf(25 to CaughtPokemonEntry(dexNumber = 25, caughtCount = 1)),
+    mapOf(1 to CaughtPokemonEntry(dexNumber = 1, caughtCount = 1)),
 )

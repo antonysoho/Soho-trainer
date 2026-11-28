@@ -43,7 +43,7 @@ class WidgetSuiteRepository(private val context: Context) {
     val BATTERY_SUITE = stringPreferencesKey("battery_suite_state")
     val MEDIA_SUITE = stringPreferencesKey("media_suite_state")
     val HEALTH_METRICS = stringPreferencesKey("health_metrics_state")
-    val POKE_GAME = stringPreferencesKey("poke_game_gen1_state")
+    val POKE_GAME = stringPreferencesKey("poke_game_gen1_v2_state")
     val NOTHING_NOTES = stringPreferencesKey("nothing_notes_state")
     val NOTHING_PROGRESS = stringPreferencesKey("nothing_progress_state")
     val NOTHING_QUICK = stringPreferencesKey("nothing_quick_state")

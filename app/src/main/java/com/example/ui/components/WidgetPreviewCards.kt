@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,7 +34,6 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Watch
@@ -46,17 +47,25 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +78,8 @@ import com.example.R
 import com.example.data.model.BatterySuiteState
 import com.example.data.model.DeviceCategory
 import com.example.data.model.FrameStyle
+import com.example.data.model.Gen1Pokemon
+import com.example.data.model.HabitatTheme
 import com.example.data.model.HealthConnectionStatus
 import com.example.data.model.HealthMetricsState
 import com.example.data.model.MediaSuiteState
@@ -81,9 +92,13 @@ import com.example.data.model.PhotoFrameState
 import com.example.data.model.PhotoSourceType
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokeGameState
+import com.example.data.model.ScreensaverMood
 import com.example.services.PokemonSpriteService
 import com.example.services.WidgetBitmapHelper
 import com.example.ui.WidgetSizePreview
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 import com.example.ui.theme.BatteryCritical
 import com.example.ui.theme.BatteryHealthy
 import com.example.ui.theme.BatteryMedium
@@ -695,44 +710,233 @@ private fun MetricMiniTile(label: String, value: String, modifier: Modifier) {
 }
 
 @Composable
+fun AnimatedPokemonHabitatStage(
+  pokemon: Gen1Pokemon,
+  habitat: HabitatTheme,
+  isWild: Boolean,
+  modifier: Modifier = Modifier,
+  onMoodChanged: ((ScreensaverMood) -> Unit)? = null,
+) {
+  val context = LocalContext.current
+  val density = LocalDensity.current.density
+
+  val spriteBmp by produceState<Bitmap?>(initialValue = null, key1 = pokemon.dexNumber) {
+    value = PokemonSpriteService(context).ensureSpriteCached(pokemon.dexNumber)
+  }
+
+  val fallbackOrRealBmp =
+    remember(pokemon.dexNumber, spriteBmp) {
+      (spriteBmp ?: WidgetBitmapHelper.renderPokemonSceneBitmap(
+        pokemon = pokemon,
+        spriteBitmap = null,
+        habitat = null,
+        sizePx = 120,
+        isWild = false,
+      )).asImageBitmap()
+    }
+
+  var elapsedMs by remember(pokemon.dexNumber, isWild) { mutableLongStateOf(0L) }
+  LaunchedEffect(pokemon.dexNumber, isWild) {
+    val startMs = System.currentTimeMillis()
+    while (true) {
+      withFrameMillis {
+        elapsedMs = System.currentTimeMillis() - startMs
+      }
+    }
+  }
+
+  // 15-second multi-action cycle: Walk -> Jump -> 360 Spin -> Play -> Sleep Zzz
+  val cycleMs = 15_000L
+  val phaseMs = elapsedMs % cycleMs
+  val mood =
+    when {
+      isWild -> ScreensaverMood.JUMP
+      phaseMs < 3_000L -> ScreensaverMood.WALK
+      phaseMs < 6_000L -> ScreensaverMood.JUMP
+      phaseMs < 9_000L -> ScreensaverMood.SPIN
+      phaseMs < 12_000L -> ScreensaverMood.PLAY
+      else -> ScreensaverMood.SLEEP
+    }
+
+  LaunchedEffect(mood) {
+    onMoodChanged?.invoke(mood)
+  }
+
+  val localT = ((phaseMs % 3_000L) / 3_000f).coerceIn(0f, 1f)
+  var offsetX = 0f
+  var offsetY = 0f
+  var rotY = 0f
+  var rotZ = 0f
+  var sx = 1f
+  var sy = 1f
+  var showSleepZ = false
+  var showSparkle = false
+
+  if (isWild) {
+    val hop = abs(sin(localT * 4f * PI)).toFloat()
+    offsetY = -hop * 12f
+    offsetX = sin(localT * 2f * PI).toFloat() * 6f
+    sy = 0.94f + hop * 0.12f
+    sx = 1.06f - hop * 0.08f
+    showSparkle = hop > 0.65f
+  } else {
+    when (mood) {
+      ScreensaverMood.WALK -> {
+        offsetX = sin(localT * 2f * PI).toFloat() * 11f
+        val step = abs(sin(localT * 6f * PI)).toFloat()
+        offsetY = -step * 5f
+        rotZ = sin(localT * 6f * PI).toFloat() * 5f
+      }
+      ScreensaverMood.JUMP -> {
+        val jumpArc = sin(localT * 2f * PI).toFloat()
+        if (jumpArc > 0f) {
+          offsetY = -jumpArc * 17f
+          sx = 0.93f
+          sy = 1.08f
+          showSparkle = jumpArc > 0.7f
+        } else {
+          offsetY = abs(jumpArc) * 4f
+          sx = 1.10f
+          sy = 0.88f
+        }
+      }
+      ScreensaverMood.SPIN -> {
+        rotY = localT * 360f
+        offsetY = -sin(localT * PI).toFloat() * 7f
+        showSparkle = localT in 0.4f..0.6f
+      }
+      ScreensaverMood.PLAY -> {
+        rotZ = sin(localT * 4f * PI).toFloat() * 11f
+        offsetY = -abs(sin(localT * 4f * PI)).toFloat() * 6f
+        offsetX = sin(localT * 2f * PI).toFloat() * 5f
+        showSparkle = true
+      }
+      ScreensaverMood.SLEEP -> {
+        val breath = sin(localT * 2f * PI).toFloat()
+        offsetY = 5f
+        sx = 1.04f + breath * 0.03f
+        sy = 0.90f - breath * 0.03f
+        showSleepZ = true
+      }
+    }
+  }
+
+  val dotGridColor = if (habitat == HabitatTheme.NOTHING_PAPER) Color(0x22111214) else Color(0x1EFFFFFF)
+
+  Box(
+    modifier =
+      modifier
+        .clip(RoundedCornerShape(18.dp))
+        .background(
+          Brush.verticalGradient(
+            listOf(Color(habitat.bgTopHex), Color(habitat.bgBottomHex))
+          )
+        ),
+    contentAlignment = Alignment.Center,
+  ) {
+    // Dot-matrix background grid + dynamic ground shadow
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val stepX = size.width / 8f
+      val stepY = size.height / 8f
+      var y = stepY
+      while (y < size.height - stepY * 0.4f) {
+        var x = stepX
+        while (x < size.width - stepX * 0.4f) {
+          drawCircle(color = dotGridColor, radius = 1.5f * density, center = Offset(x, y))
+          x += stepX
+        }
+        y += stepY
+      }
+
+      // Dynamic shadow beneath Pokemon
+      val shadowScale = (1f + offsetY / 40f).coerceIn(0.55f, 1.15f)
+      drawOval(
+        color = if (isWild) Color(0x55D71921) else Color(0x44000000),
+        topLeft = Offset(
+          size.width * 0.5f + offsetX * density - size.width * 0.22f * shadowScale,
+          size.height * 0.80f,
+        ),
+        size = androidx.compose.ui.geometry.Size(
+          size.width * 0.44f * shadowScale,
+          size.height * 0.09f * shadowScale,
+        ),
+      )
+    }
+
+    Image(
+      bitmap = fallbackOrRealBmp,
+      contentDescription = pokemon.nameRu,
+      filterQuality = FilterQuality.None,
+      modifier =
+        Modifier
+          .fillMaxSize(0.76f)
+          .graphicsLayer {
+            translationX = offsetX * density
+            translationY = offsetY * density
+            rotationY = rotY
+            rotationZ = rotZ
+            scaleX = sx
+            scaleY = sy
+            cameraDistance = 14f * density
+          },
+    )
+
+    if (showSleepZ) {
+      val zRise = (localT * 10f) % 10f
+      val zStr =
+        when (((localT * 3f).toInt()) % 3) {
+          0 -> "z"
+          1 -> "zZ"
+          else -> "Zzz"
+        }
+      Text(
+        text = zStr,
+        fontFamily = DotMatrixFontFamily,
+        fontSize = 10.sp,
+        color = if (habitat == HabitatTheme.NOTHING_PAPER) NothingBlack else NothingChalk,
+        modifier =
+          Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = 6.dp, end = 8.dp)
+            .offset(y = (-zRise).dp),
+      )
+    }
+
+    if (showSparkle || isWild) {
+      Box(
+        modifier =
+          Modifier
+            .align(Alignment.TopEnd)
+            .padding(6.dp)
+            .size(if (isWild) 9.dp else 6.dp)
+            .background(NothingRed, CircleShape),
+      )
+    }
+  }
+}
+
+@Composable
 fun PokeCatchWidgetPreview(
   state: PokeGameState,
   previewSize: WidgetSizePreview,
   onTapWidget: () -> Unit,
-  onSpawnWild: () -> Unit,
 ) {
-  val context = LocalContext.current
   val activeDex = state.wildSpawnDexNumber ?: state.justCaughtDexNumber ?: state.screensaverDexNumber
   val pokemon = PokeGameCatalog.findByDex(activeDex)
   val isWild = state.wildSpawnDexNumber != null
   val isJustCaught = state.justCaughtDexNumber != null
   val isTiny = previewSize == WidgetSizePreview.TINY_1X1
 
-  val spriteBmp by produceState<Bitmap?>(initialValue = null, key1 = activeDex) {
-    value = PokemonSpriteService(context).ensureSpriteCached(activeDex)
-  }
-
-  val sceneBitmap =
-    remember(activeDex, spriteBmp, state.habitatTheme, isWild) {
-      WidgetBitmapHelper.renderPokemonSceneBitmap(
-        pokemon = pokemon,
-        spriteBitmap = spriteBmp,
-        habitat = state.habitatTheme,
-        sizePx = 180,
-        isWild = isWild,
-      ).asImageBitmap()
-    }
-
   if (isTiny) {
     Box(
       modifier = Modifier.fillMaxSize().padding(4.dp).clickable(onClick = onTapWidget),
       contentAlignment = Alignment.Center,
     ) {
-      Image(
-        bitmap = sceneBitmap,
-        contentDescription = pokemon.nameRu,
-        filterQuality = FilterQuality.None,
-        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)),
+      AnimatedPokemonHabitatStage(
+        pokemon = pokemon,
+        habitat = state.habitatTheme,
+        isWild = isWild,
+        modifier = Modifier.fillMaxSize(),
       )
       if (isWild) {
         Surface(
@@ -791,24 +995,24 @@ fun PokeCatchWidgetPreview(
       modifier = Modifier.fillMaxWidth().weight(1f).clickable(onClick = onTapWidget),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Image(
-        bitmap = sceneBitmap,
-        contentDescription = pokemon.nameRu,
-        filterQuality = FilterQuality.None,
-        modifier = Modifier.size(if (previewSize == WidgetSizePreview.COMPACT) 58.dp else 78.dp).clip(RoundedCornerShape(14.dp)),
+      AnimatedPokemonHabitatStage(
+        pokemon = pokemon,
+        habitat = state.habitatTheme,
+        isWild = isWild,
+        modifier = Modifier.size(if (previewSize == WidgetSizePreview.COMPACT) 62.dp else 84.dp),
       )
       if (previewSize != WidgetSizePreview.COMPACT) {
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
           Text(pokemon.nameRu.uppercase(), fontFamily = DotMatrixFontFamily, fontSize = 13.sp, color = NothingChalk, maxLines = 1)
           Text("#${pokemon.dexNumber.toString().padStart(3, '0')} · ${pokemon.type.label}", fontFamily = MonoFontFamily, fontSize = 10.sp, color = NothingAsh)
-          Spacer(modifier = Modifier.height(2.dp))
+          Spacer(modifier = Modifier.height(3.dp))
           Text(
             text =
               when {
                 isWild -> "Нажмите на виджет — поймать!"
-                isJustCaught -> "В Покедексе! Нажмите для закрытия"
-                else -> "Скринсейвер · Ур.${state.trainerLevel}"
+                isJustCaught -> "Пойман! Возврат к скринсейверу..."
+                else -> "Живой скринсейвер · Покемоны приходят случайно"
               },
             fontFamily = MonoFontFamily,
             fontSize = 10.sp,
@@ -819,23 +1023,21 @@ fun PokeCatchWidgetPreview(
       }
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
-    Button(
-      onClick = if (isWild) onTapWidget else onSpawnWild,
-      colors = ButtonDefaults.buttonColors(containerColor = if (isWild) NothingRed else WidgetSurfaceDark, contentColor = NothingChalk),
-      modifier = Modifier.fillMaxWidth().height(34.dp),
-    ) {
-      Icon(
-        imageVector = if (isWild) Icons.Rounded.CatchingPokemon else Icons.Rounded.Search,
-        contentDescription = null,
-        modifier = Modifier.size(15.dp),
-      )
-      Spacer(modifier = Modifier.width(6.dp))
-      Text(
-        text = if (isWild) "ПОЙМАТЬ" else "ПОЯВЛЕНИЕ ДИКОГО",
-        fontFamily = MonoFontFamily,
-        fontSize = 10.sp,
-      )
+    if (isWild) {
+      Spacer(modifier = Modifier.height(6.dp))
+      Button(
+        onClick = onTapWidget,
+        colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
+        modifier = Modifier.fillMaxWidth().height(34.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.CatchingPokemon,
+          contentDescription = null,
+          modifier = Modifier.size(15.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("ПОЙМАТЬ", fontFamily = MonoFontFamily, fontSize = 10.sp)
+      }
     }
   }
 }
