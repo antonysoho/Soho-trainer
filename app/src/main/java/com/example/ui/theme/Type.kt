@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+val DotMatrixFontFamily = FontFamily(Font(R.font.silkscreen, FontWeight.Normal))
 val DisplayFontFamily = FontFamily(Font(R.font.space_grotesk, FontWeight.Normal))
 val BodyFontFamily = FontFamily(Font(R.font.plus_jakarta_sans, FontWeight.Normal))
 val MonoFontFamily = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
@@ -16,24 +17,24 @@ val Typography =
   Typography(
     displayLarge =
       TextStyle(
-        fontFamily = DisplayFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 36.sp,
-        lineHeight = 42.sp,
-        letterSpacing = (-0.5).sp,
+        fontFamily = DotMatrixFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        letterSpacing = 0.5.sp,
       ),
     headlineMedium =
       TextStyle(
-        fontFamily = DisplayFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.25).sp,
+        fontFamily = DotMatrixFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        letterSpacing = 0.4.sp,
       ),
     titleLarge =
       TextStyle(
         fontFamily = DisplayFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         lineHeight = 26.sp,
       ),
@@ -41,8 +42,8 @@ val Typography =
       TextStyle(
         fontFamily = BodyFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
       ),
     bodyLarge =
       TextStyle(
@@ -60,25 +61,26 @@ val Typography =
       ),
     labelLarge =
       TextStyle(
-        fontFamily = BodyFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontFamily = MonoFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.5.sp,
       ),
     labelMedium =
       TextStyle(
         fontFamily = MonoFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.4.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.6.sp,
       ),
     labelSmall =
       TextStyle(
-        fontFamily = MonoFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.4.sp,
+        fontFamily = DotMatrixFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 9.sp,
+        lineHeight = 13.sp,
+        letterSpacing = 0.5.sp,
       ),
   )

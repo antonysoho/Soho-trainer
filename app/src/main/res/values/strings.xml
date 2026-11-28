@@ -1,14 +1,22 @@
 <resources>
     <string name="app_name">Pixel Widgets</string>
-    <string name="widget_photo_frame_label">Pixel Фоторамка</string>
-    <string name="widget_photo_frame_desc">Галерея, смена по расписанию и облачные альбомы в стиле Material You</string>
-    <string name="widget_battery_label">Заряд устройств</string>
-    <string name="widget_battery_desc">Батарея Pixel, наушников и умных часов в реальном времени</string>
-    <string name="widget_media_label">Плеер &amp; Spotify</string>
-    <string name="widget_media_desc">Управление воспроизведением и быстрые плейлисты Spotify</string>
-    <string name="widget_health_label">Health &amp; Fitbit</string>
-    <string name="widget_health_desc">Шаги, пульс, сон и калории из Google Health Connect для Fitbit</string>
-    <string name="widget_poke_label">Поке-Ловец</string>
-    <string name="widget_poke_desc">Мини-игра ловли существ и любимый питомец на скринсейвере</string>
+    <string name="widget_photo_frame_label">Nothing Фоторамка</string>
+    <string name="widget_photo_frame_desc">Галерея, расписание смены и облако в стиле Nothing OS</string>
+    <string name="widget_battery_label">Nothing Батареи</string>
+    <string name="widget_battery_desc">Точечные индикаторы заряда Pixel, наушников и часов</string>
+    <string name="widget_media_label">Nothing Плеер</string>
+    <string name="widget_media_desc">Мгновенная обложка, управление и плейлисты Spotify</string>
+    <string name="widget_health_label">Nothing Health</string>
+    <string name="widget_health_desc">Шаги, пульс, сон и калории Fitbit из Health Connect</string>
+    <string name="widget_poke_label">Поке-Ловец 1×1</string>
+    <string name="widget_poke_desc">151 покемон Gen 1: поимка в одно касание и скринсейвер</string>
+    <string name="widget_clock_label">Nothing Часы</string>
+    <string name="widget_clock_desc">Минималистичные часы в стиле Nothing OS (1×1 — 4×2)</string>
+    <string name="widget_notes_label">Nothing Заметки</string>
+    <string name="widget_notes_desc">Чеклист и заметки с красной точкой прямо на экране</string>
+    <string name="widget_progress_label">Nothing Прогресс</string>
+    <string name="widget_progress_desc">Матрица прогресса дня, года или вашей цели</string>
+    <string name="widget_quick_label">Nothing Плитки</string>
+    <string name="widget_quick_desc">Быстрые круглые переключатели Wi-Fi, BT, Spotify и камеры</string>
     <string name="notification_listener_label">Pixel Widgets — Менеджер медиа</string>
 </resources>

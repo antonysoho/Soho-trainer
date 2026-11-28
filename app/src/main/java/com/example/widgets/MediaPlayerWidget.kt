@@ -40,6 +40,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -104,8 +105,11 @@ class MediaPlayerWidget : GlanceAppWidget() {
   override val sizeMode: SizeMode = SizeMode.Responsive(RESPONSIVE_BUCKETS)
 
   override suspend fun provideGlance(context: Context, id: GlanceId) {
+    // Do NOT overwrite fresh listener state if listener already pushed; only sync if needed
     val bridge = MediaControlBridge(context)
-    bridge.syncActiveMediaSession()
+    if (bridge.hasNotificationAccess()) {
+      bridge.syncActiveMediaSession()
+    }
     val state = WidgetSuiteRepository(context).getMediaSuiteState()
 
     val artBitmap: Bitmap? =
@@ -137,7 +141,7 @@ class MediaPlayerWidget : GlanceAppWidget() {
   ) {
     val fallback =
       RemoteViews(context.packageName, android.R.layout.simple_list_item_1).apply {
-        setTextViewText(android.R.id.text1, "Медиа-плеер & Spotify: открыть")
+        setTextViewText(android.R.id.text1, "NOTHING // ПЛЕЕР")
       }
     AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, fallback)
   }
@@ -172,23 +176,22 @@ private fun MediaPlayerWidgetContent(
     modifier =
       GlanceModifier
         .fillMaxSize()
-        .background(GlanceTheme.colors.widgetBackground)
-        .cornerRadius(26.dp)
+        .background(ColorProvider(Color(0xFF0E0F11)))
+        .cornerRadius(24.dp)
         .padding(12.dp)
         .clickable(actionStartActivity(launchIntent)),
   ) {
-    // Top player card
     Row(
       modifier = GlanceModifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      // Album art squircle
+      // Vinyl / Nothing Squircle Art
       Box(
         modifier =
           GlanceModifier
             .size(if (isCompact) 44.dp else 54.dp)
-            .background(ColorProvider(Color(0xFF1DB954)))
-            .cornerRadius(16.dp),
+            .background(ColorProvider(Color(0xFF1D1E22)))
+            .cornerRadius(if (pb.isPlaying) 27.dp else 14.dp),
         contentAlignment = Alignment.Center,
       ) {
         if (artBitmap != null) {
@@ -196,12 +199,12 @@ private fun MediaPlayerWidgetContent(
             provider = ImageProvider(artBitmap),
             contentDescription = pb.trackTitle,
             contentScale = ContentScale.Crop,
-            modifier = GlanceModifier.fillMaxSize().cornerRadius(16.dp),
+            modifier = GlanceModifier.fillMaxSize().cornerRadius(if (pb.isPlaying) 27.dp else 14.dp),
           )
         } else {
           Text(
-            text = "♫",
-            style = TextStyle(color = ColorProvider(Color.White), fontSize = 22.sp, fontWeight = FontWeight.Bold),
+            text = "◉",
+            style = TextStyle(color = ColorProvider(Color(0xFFD71921)), fontSize = 22.sp, fontWeight = FontWeight.Bold),
           )
         }
       }
@@ -211,99 +214,83 @@ private fun MediaPlayerWidgetContent(
       Column(modifier = GlanceModifier.defaultWeight()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Box(
-            modifier =
-              GlanceModifier
-                .background(
-                  if (isSpotify) ColorProvider(Color(0xFF1DB954)) else GlanceTheme.colors.secondaryContainer
-                )
-                .cornerRadius(8.dp)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-          ) {
-            Text(
-              text = if (isSpotify) "Spotify" else "Медиа",
-              style =
-                TextStyle(
-                  color = if (isSpotify) ColorProvider(Color.Black) else GlanceTheme.colors.onSecondaryContainer,
-                  fontSize = 9.sp,
-                  fontWeight = FontWeight.Bold,
-                ),
-            )
-          }
+            modifier = GlanceModifier.size(6.dp).background(ColorProvider(if (pb.isPlaying) Color(0xFFD71921) else Color(0xFF6B6D73))).cornerRadius(3.dp),
+          ) {}
+          Spacer(modifier = GlanceModifier.width(5.dp))
+          Text(
+            text = if (isSpotify) "SPOTIFY" else "MEDIA",
+            style = TextStyle(color = ColorProvider(Color(0xFF9A9CA2)), fontFamily = FontFamily.Monospace, fontSize = 9.sp, fontWeight = FontWeight.Bold),
+          )
         }
         Spacer(modifier = GlanceModifier.height(2.dp))
         Text(
           text = pb.trackTitle,
           maxLines = 1,
-          style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+          style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 13.sp, fontWeight = FontWeight.Bold),
         )
         if (!isCompact) {
           Text(
             text = pb.artistName,
             maxLines = 1,
-            style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
+            style = TextStyle(color = ColorProvider(Color(0xFF9A9CA2)), fontFamily = FontFamily.Monospace, fontSize = 10.sp),
           )
         }
       }
 
       if (isCompact) {
         Spacer(modifier = GlanceModifier.width(4.dp))
-        PlayPausePill(isPlaying = pb.isPlaying)
+        Box(
+          modifier =
+            GlanceModifier
+              .size(36.dp)
+              .background(ColorProvider(Color(0xFFD71921)))
+              .cornerRadius(18.dp)
+              .clickable(actionRunCallback<MediaTransportAction>(actionParametersOf(MediaTransportAction.KEY_CMD to "play_pause"))),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(if (pb.isPlaying) "⏸" else "▶", style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontSize = 14.sp, fontWeight = FontWeight.Bold))
+        }
       }
     }
 
-    // Transport controls bar (for wide, medium, expanded)
     if (!isCompact) {
       Spacer(modifier = GlanceModifier.height(10.dp))
       Row(
         modifier = GlanceModifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalAlignment = Alignment.CenterHorizontally,
       ) {
-        TransportPillButton(
-          label = "⏮",
-          onClick = actionRunCallback<MediaTransportAction>(actionParametersOf(MediaTransportAction.KEY_CMD to "prev")),
-          modifier = GlanceModifier.defaultWeight(),
-        )
+        NothingTransportPill("⏮", "prev", GlanceModifier.defaultWeight())
         Spacer(modifier = GlanceModifier.width(8.dp))
         Box(
           modifier =
             GlanceModifier
               .defaultWeight()
-              .height(38.dp)
-              .background(ColorProvider(Color(0xFF1DB954)))
-              .cornerRadius(19.dp)
-              .clickable(
-                actionRunCallback<MediaTransportAction>(
-                  actionParametersOf(MediaTransportAction.KEY_CMD to "play_pause")
-                )
-              ),
+              .height(36.dp)
+              .background(ColorProvider(Color(0xFFD71921)))
+              .cornerRadius(18.dp)
+              .clickable(actionRunCallback<MediaTransportAction>(actionParametersOf(MediaTransportAction.KEY_CMD to "play_pause"))),
           contentAlignment = Alignment.Center,
         ) {
           Text(
-            text = if (pb.isPlaying) "⏸ Пауза" else "▶ Играть",
-            style = TextStyle(color = ColorProvider(Color.Black), fontSize = 12.sp, fontWeight = FontWeight.Bold),
+            text = if (pb.isPlaying) "PAUSE" else "PLAY",
+            style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold),
           )
         }
         Spacer(modifier = GlanceModifier.width(8.dp))
-        TransportPillButton(
-          label = "⏭",
-          onClick = actionRunCallback<MediaTransportAction>(actionParametersOf(MediaTransportAction.KEY_CMD to "next")),
-          modifier = GlanceModifier.defaultWeight(),
-        )
+        NothingTransportPill("⏭", "next", GlanceModifier.defaultWeight())
       }
     }
 
-    // Spotify Playlists Shelf on Medium / Expanded
     if (showPlaylists) {
       Spacer(modifier = GlanceModifier.height(10.dp))
       Text(
-        text = "Плейлисты Spotify",
-        style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Medium),
+        text = "SPOTIFY // PLAYLISTS",
+        style = TextStyle(color = ColorProvider(Color(0xFF9A9CA2)), fontFamily = FontFamily.Monospace, fontSize = 10.sp),
       )
       Spacer(modifier = GlanceModifier.height(6.dp))
       val maxRows = if (size.height >= 260.dp) 3 else 2
       state.playlists.filter { it.isPinned }.ifEmpty { state.playlists }.take(maxRows).forEach { playlist ->
-        SpotifyPlaylistRow(playlist = playlist, isActive = pb.activePlaylistId == playlist.id)
+        NothingPlaylistRow(playlist = playlist, isActive = pb.activePlaylistId == playlist.id)
         Spacer(modifier = GlanceModifier.height(5.dp))
       }
     }
@@ -311,83 +298,43 @@ private fun MediaPlayerWidgetContent(
 }
 
 @Composable
-private fun PlayPausePill(isPlaying: Boolean) {
-  Box(
-    modifier =
-      GlanceModifier
-        .size(38.dp)
-        .background(ColorProvider(Color(0xFF1DB954)))
-        .cornerRadius(19.dp)
-        .clickable(
-          actionRunCallback<MediaTransportAction>(
-            actionParametersOf(MediaTransportAction.KEY_CMD to "play_pause")
-          )
-        ),
-    contentAlignment = Alignment.Center,
-  ) {
-    Text(
-      text = if (isPlaying) "⏸" else "▶",
-      style = TextStyle(color = ColorProvider(Color.Black), fontSize = 15.sp, fontWeight = FontWeight.Bold),
-    )
-  }
-}
-
-@Composable
-private fun TransportPillButton(
-  label: String,
-  onClick: androidx.glance.action.Action,
-  modifier: GlanceModifier = GlanceModifier,
-) {
+private fun NothingTransportPill(label: String, cmd: String, modifier: GlanceModifier) {
   Box(
     modifier =
       modifier
-        .height(38.dp)
-        .background(GlanceTheme.colors.surfaceVariant)
-        .cornerRadius(19.dp)
-        .clickable(onClick),
+        .height(36.dp)
+        .background(ColorProvider(Color(0xFF1D1E22)))
+        .cornerRadius(18.dp)
+        .clickable(actionRunCallback<MediaTransportAction>(actionParametersOf(MediaTransportAction.KEY_CMD to cmd))),
     contentAlignment = Alignment.Center,
   ) {
-    Text(
-      text = label,
-      style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold),
-    )
+    Text(label, style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontSize = 14.sp, fontWeight = FontWeight.Bold))
   }
 }
 
 @Composable
-private fun SpotifyPlaylistRow(
-  playlist: SpotifyPlaylistItem,
-  isActive: Boolean,
-) {
+private fun NothingPlaylistRow(playlist: SpotifyPlaylistItem, isActive: Boolean) {
   Row(
     modifier =
       GlanceModifier
         .fillMaxWidth()
-        .background(
-          if (isActive) GlanceTheme.colors.primaryContainer else GlanceTheme.colors.surfaceVariant
-        )
-        .cornerRadius(14.dp)
+        .background(ColorProvider(if (isActive) Color(0xFF2B1417) else Color(0xFF191A1D)))
+        .cornerRadius(12.dp)
         .padding(horizontal = 10.dp, vertical = 6.dp)
-        .clickable(
-          actionRunCallback<OpenSpotifyPlaylistAction>(
-            actionParametersOf(OpenSpotifyPlaylistAction.KEY_PLAYLIST_ID to playlist.id)
-          )
-        ),
+        .clickable(actionRunCallback<OpenSpotifyPlaylistAction>(actionParametersOf(OpenSpotifyPlaylistAction.KEY_PLAYLIST_ID to playlist.id))),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Box(
-      modifier = GlanceModifier.size(10.dp).background(ColorProvider(Color(playlist.accentHex))).cornerRadius(5.dp),
-    ) {}
+    Box(modifier = GlanceModifier.size(7.dp).background(ColorProvider(if (isActive) Color(0xFFD71921) else Color(0xFFF3F3F1))).cornerRadius(4.dp)) {}
     Spacer(modifier = GlanceModifier.width(8.dp))
     Text(
-      text = playlist.title,
+      text = playlist.title.uppercase(),
       maxLines = 1,
       modifier = GlanceModifier.defaultWeight(),
-      style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+      style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 11.sp),
     )
     Text(
-      text = "Открыть ↗",
-      style = TextStyle(color = ColorProvider(Color(0xFF1DB954)), fontSize = 11.sp, fontWeight = FontWeight.Bold),
+      text = "↗",
+      style = TextStyle(color = ColorProvider(Color(0xFFD71921)), fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold),
     )
   }
 }

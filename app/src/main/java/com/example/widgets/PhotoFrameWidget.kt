@@ -36,10 +36,10 @@ import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -126,7 +126,7 @@ class PhotoFrameWidget : GlanceAppWidget() {
   ) {
     val fallback =
       RemoteViews(context.packageName, android.R.layout.simple_list_item_1).apply {
-        setTextViewText(android.R.id.text1, "Pixel Фоторамка: откройте приложение")
+        setTextViewText(android.R.id.text1, "NOTHING // ФОТОРАМКА")
       }
     AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, fallback)
   }
@@ -157,13 +157,13 @@ private fun PhotoFrameContent(
     Intent(context, MainActivity::class.java).apply { putExtra("open_tab", "photos") }
 
   val timeLabel =
-    SimpleDateFormat("HH:mm · d MMM", Locale.forLanguageTag("ru")).format(Date())
+    SimpleDateFormat("HH:mm · dd MMM", Locale.forLanguageTag("ru")).format(Date()).uppercase()
 
   val frameBg =
     if (state.frameStyle == FrameStyle.POLAROID) {
-      ColorProvider(Color(0xFFF5F3EC))
+      ColorProvider(Color(0xFFEAE8E1))
     } else {
-      GlanceTheme.colors.widgetBackground
+      ColorProvider(Color(0xFF0E0F11))
     }
 
   Box(
@@ -171,11 +171,11 @@ private fun PhotoFrameContent(
       GlanceModifier
         .fillMaxSize()
         .background(frameBg)
-        .cornerRadius(26.dp)
+        .cornerRadius(24.dp)
         .clickable(actionStartActivity(launchIntent)),
   ) {
     if (photoBitmap != null) {
-      val imagePad = if (state.frameStyle == FrameStyle.POLAROID) 8.dp else 0.dp
+      val imagePad = if (state.frameStyle == FrameStyle.POLAROID) 8.dp else 4.dp
       val bottomPad = if (state.frameStyle == FrameStyle.POLAROID && isTall) 38.dp else imagePad
       Box(
         modifier = GlanceModifier.fillMaxSize().padding(start = imagePad, top = imagePad, end = imagePad, bottom = bottomPad),
@@ -184,7 +184,7 @@ private fun PhotoFrameContent(
           provider = ImageProvider(photoBitmap),
           contentDescription = activePhoto?.title ?: "Фоторамка",
           contentScale = ContentScale.Crop,
-          modifier = GlanceModifier.fillMaxSize().cornerRadius(22.dp),
+          modifier = GlanceModifier.fillMaxSize().cornerRadius(20.dp),
         )
       }
     } else {
@@ -194,33 +194,30 @@ private fun PhotoFrameContent(
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         Text(
-          text = "Нет фото",
-          style = TextStyle(color = GlanceTheme.colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp),
-        )
-        Text(
-          text = "Добавьте фото или облачную ссылку",
-          style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp),
+          text = "НЕТ ФОТО",
+          style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 14.sp),
         )
       }
     }
 
-    // Editorial / Clock pill overlay at top
     if (state.frameStyle != FrameStyle.MINIMAL && state.showClockPill) {
       Row(
         modifier = GlanceModifier.fillMaxWidth().padding(10.dp),
-        horizontalAlignment = Alignment.Start,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Box(
+        Row(
           modifier =
             GlanceModifier
-              .background(ColorProvider(Color(0xA6101514)))
-              .cornerRadius(14.dp)
-              .padding(horizontal = 10.dp, vertical = 4.dp),
+              .background(ColorProvider(Color(0xCC0E0F11)))
+              .cornerRadius(12.dp)
+              .padding(horizontal = 8.dp, vertical = 4.dp),
+          verticalAlignment = Alignment.CenterVertically,
         ) {
+          Box(modifier = GlanceModifier.size(6.dp).background(ColorProvider(Color(0xFFD71921))).cornerRadius(3.dp)) {}
+          Spacer(modifier = GlanceModifier.width(5.dp))
           Text(
             text = if (isCompact) timeLabel.substringBefore(" ·") else timeLabel,
-            style = TextStyle(color = ColorProvider(Color.White), fontSize = 11.sp, fontWeight = FontWeight.Medium),
+            style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Bold),
           )
         }
         Spacer(modifier = GlanceModifier.defaultWeight())
@@ -228,20 +225,19 @@ private fun PhotoFrameContent(
           Box(
             modifier =
               GlanceModifier
-                .background(ColorProvider(Color(0xB31E6091)))
-                .cornerRadius(12.dp)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .background(ColorProvider(Color(0xFFD71921)))
+                .cornerRadius(10.dp)
+                .padding(horizontal = 7.dp, vertical = 3.dp),
           ) {
             Text(
-              text = "Облако",
-              style = TextStyle(color = ColorProvider(Color.White), fontSize = 10.sp, fontWeight = FontWeight.Bold),
+              text = "CLOUD",
+              style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 9.sp, fontWeight = FontWeight.Bold),
             )
           }
         }
       }
     }
 
-    // Bottom caption & manual next/prev pills
     if (state.frameStyle != FrameStyle.MINIMAL) {
       Column(
         modifier = GlanceModifier.fillMaxSize().padding(10.dp),
@@ -253,70 +249,57 @@ private fun PhotoFrameContent(
         ) {
           if (!isCompact) {
             val pillBg =
-              if (state.frameStyle == FrameStyle.POLAROID) {
-                ColorProvider(Color(0xFF1A1F1D))
-              } else {
-                ColorProvider(Color(0xAD101514))
-              }
-            val captionText =
-              if (state.frameStyle == FrameStyle.POLAROID) {
-                ColorProvider(Color(0xFFF5F3EC))
-              } else {
-                ColorProvider(Color.White)
-              }
+              if (state.frameStyle == FrameStyle.POLAROID) ColorProvider(Color(0xFF151619)) else ColorProvider(Color(0xCC0E0F11))
             Box(
               modifier =
                 GlanceModifier
                   .defaultWeight()
                   .background(pillBg)
-                  .cornerRadius(14.dp)
+                  .cornerRadius(12.dp)
                   .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
               Column {
                 Text(
-                  text = activePhoto?.title ?: "Галерея",
+                  text = (activePhoto?.title ?: "ГАЛЕРЕЯ").uppercase(),
                   maxLines = 1,
-                  style = TextStyle(color = captionText, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                  style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold),
                 )
                 if (isTall && state.photos.isNotEmpty()) {
                   Text(
-                    text = "${safeIndex + 1}/${state.photos.size} · ${state.interval.label}",
+                    text = "${safeIndex + 1}/${state.photos.size} · ${state.interval.label.uppercase()}",
                     maxLines = 1,
-                    style = TextStyle(color = captionText, fontSize = 10.sp),
+                    style = TextStyle(color = ColorProvider(Color(0xFF9A9CA2)), fontFamily = FontFamily.Monospace, fontSize = 9.sp),
                   )
                 }
               }
             }
             Spacer(modifier = GlanceModifier.width(6.dp))
+            Box(
+              modifier =
+                GlanceModifier
+                  .size(30.dp)
+                  .background(ColorProvider(Color(0xCC151619)))
+                  .cornerRadius(15.dp)
+                  .clickable(actionRunCallback<PhotoFrameStepAction>(actionParametersOf(PhotoFrameStepAction.KEY_DELTA to -1))),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text("‹", style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontSize = 15.sp, fontWeight = FontWeight.Bold))
+            }
+            Spacer(modifier = GlanceModifier.width(4.dp))
           } else {
             Spacer(modifier = GlanceModifier.defaultWeight())
           }
 
-          // Prev & Next circular pills
-          if (!isCompact) {
-            Box(
-              modifier =
-                GlanceModifier
-                  .size(32.dp)
-                  .background(ColorProvider(Color(0xB3101514)))
-                  .cornerRadius(16.dp)
-                  .clickable(actionRunCallback<PhotoFrameStepAction>(actionParametersOf(PhotoFrameStepAction.KEY_DELTA to -1))),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text("‹", style = TextStyle(color = ColorProvider(Color.White), fontSize = 16.sp, fontWeight = FontWeight.Bold))
-            }
-            Spacer(modifier = GlanceModifier.width(4.dp))
-          }
           Box(
             modifier =
               GlanceModifier
-                .size(32.dp)
-                .background(ColorProvider(Color(0xCC1F6B4E)))
-                .cornerRadius(16.dp)
+                .size(30.dp)
+                .background(ColorProvider(Color(0xFFD71921)))
+                .cornerRadius(15.dp)
                 .clickable(actionRunCallback<PhotoFrameStepAction>(actionParametersOf(PhotoFrameStepAction.KEY_DELTA to 1))),
             contentAlignment = Alignment.Center,
           ) {
-            Text("›", style = TextStyle(color = ColorProvider(Color.White), fontSize = 16.sp, fontWeight = FontWeight.Bold))
+            Text("›", style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontSize = 15.sp, fontWeight = FontWeight.Bold))
           }
         }
       }

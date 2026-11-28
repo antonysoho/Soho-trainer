@@ -10,13 +10,19 @@ import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.WidgetSuiteRepository
-import com.example.data.model.BallType
 import com.example.data.model.BatterySuiteState
 import com.example.data.model.DeviceCategory
 import com.example.data.model.FrameStyle
 import com.example.data.model.HabitatTheme
 import com.example.data.model.HealthMetricsState
 import com.example.data.model.MediaSuiteState
+import com.example.data.model.NothingClockState
+import com.example.data.model.NothingNoteItem
+import com.example.data.model.NothingNotesState
+import com.example.data.model.NothingProgressMode
+import com.example.data.model.NothingProgressState
+import com.example.data.model.NothingQuickActionType
+import com.example.data.model.NothingQuickPanelState
 import com.example.data.model.PhotoEntry
 import com.example.data.model.PhotoFrameState
 import com.example.data.model.PhotoSourceType
@@ -28,8 +34,10 @@ import com.example.services.DeviceBatteryReader
 import com.example.services.HealthConnectBridge
 import com.example.services.MediaControlBridge
 import com.example.services.PhotoCloudSyncService
+import com.example.services.PokemonSpriteService
 import com.example.services.WidgetWorkScheduler
 import com.example.widgets.WidgetUpdateCoordinator
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +46,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class WidgetSizePreview(val label: String, val cells: String) {
+  TINY_1X1("1×1", "Плитка"),
   COMPACT("2×2", "Компакт"),
   WIDE("4×2", "Полоса"),
   EXPANDED("4×4", "Полный"),
@@ -51,6 +60,7 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   private val batteryReader = DeviceBatteryReader(appContext)
   val healthBridge = HealthConnectBridge(appContext)
   private val mediaBridge = MediaControlBridge(appContext)
+  val pokemonSpriteService = PokemonSpriteService(appContext)
 
   val photoState: StateFlow<PhotoFrameState> =
     repository.photoFrameFlow.stateIn(
@@ -87,6 +97,34 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
       initialValue = PokeGameState(),
     )
 
+  val notesState: StateFlow<NothingNotesState> =
+    repository.nothingNotesFlow.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = NothingNotesState(),
+    )
+
+  val progressState: StateFlow<NothingProgressState> =
+    repository.nothingProgressFlow.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = NothingProgressState(),
+    )
+
+  val quickState: StateFlow<NothingQuickPanelState> =
+    repository.nothingQuickFlow.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = NothingQuickPanelState(),
+    )
+
+  val clockState: StateFlow<NothingClockState> =
+    repository.nothingClockFlow.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = NothingClockState(),
+    )
+
   private val _previewSize = MutableStateFlow(WidgetSizePreview.EXPANDED)
   val previewSize: StateFlow<WidgetSizePreview> = _previewSize.asStateFlow()
 
@@ -98,6 +136,9 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
 
   init {
     refreshAllTelemetry()
+    viewModelScope.launch {
+      pokemonSpriteService.ensureSpriteCached(25)
+    }
   }
 
   fun clearBanner() {
@@ -368,48 +409,54 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
 
   fun openHealthConnect() = healthBridge.openHealthConnectSettings()
 
-  // --- Poke Catch Mini-Game & Screensaver Actions ---
+  // --- Gen-1 Pokemon 1-Tap Catch & Screensaver Actions ---
 
-  fun pokeScanWild() {
+  fun pokeTriggerWildSpawn() {
     viewModelScope.launch {
-      repository.updatePokeGame { PokeGameCatalog.startWildEncounter(it) }
+      val updated = repository.updatePokeGame { PokeGameCatalog.spawnWildPokemon(it) }
+      updated.wildSpawnDexNumber?.let { dex ->
+        pokemonSpriteService.ensureSpriteCached(dex)
+        val p = PokeGameCatalog.findByDex(dex)
+        _statusBanner.value = "Появился дикий #${dex.toString().padStart(3, '0')} ${p.nameRu}! Нажмите, чтобы поймать."
+      }
       WidgetUpdateCoordinator.updatePokeWidget(appContext)
     }
   }
 
-  fun pokeThrowBall() {
+  fun pokeCatchWild() {
     viewModelScope.launch {
-      repository.updatePokeGame { PokeGameCatalog.throwBall(it) }
+      val updated = repository.updatePokeGame { PokeGameCatalog.catchWildPokemon(it) }
+      updated.justCaughtDexNumber?.let { dex ->
+        pokemonSpriteService.ensureSpriteCached(dex)
+        val p = PokeGameCatalog.findByDex(dex)
+        _statusBanner.value = "Пойман #${dex.toString().padStart(3, '0')} ${p.nameRu}!"
+      }
       WidgetUpdateCoordinator.updatePokeWidget(appContext)
     }
   }
 
-  fun pokeApplyBerry() {
+  fun pokeAcknowledgeCaught() {
     viewModelScope.launch {
-      repository.updatePokeGame { PokeGameCatalog.applyBerry(it) }
+      repository.updatePokeGame { PokeGameCatalog.acknowledgeCaught(it) }
       WidgetUpdateCoordinator.updatePokeWidget(appContext)
     }
   }
 
-  fun pokeSelectBall(ball: BallType) {
-    viewModelScope.launch {
-      repository.updatePokeGame { PokeGameCatalog.selectBall(it, ball) }
-      WidgetUpdateCoordinator.updatePokeWidget(appContext)
+  fun pokeWidgetTap() {
+    val cur = pokeState.value
+    when {
+      cur.wildSpawnDexNumber != null -> pokeCatchWild()
+      cur.justCaughtDexNumber != null -> pokeAcknowledgeCaught()
+      else -> pokeTriggerWildSpawn()
     }
   }
 
-  fun pokeReturnScreensaver() {
+  fun pokeSetScreensaver(dexNumber: Int) {
     viewModelScope.launch {
-      repository.updatePokeGame { PokeGameCatalog.returnToScreensaver(it) }
+      repository.setScreensaverPokemon(dexNumber)
+      pokemonSpriteService.ensureSpriteCached(dexNumber)
       WidgetUpdateCoordinator.updatePokeWidget(appContext)
-    }
-  }
-
-  fun pokeSetScreensaverCreature(speciesId: String) {
-    viewModelScope.launch {
-      repository.setScreensaverCreature(speciesId)
-      WidgetUpdateCoordinator.updatePokeWidget(appContext)
-      val name = PokeGameCatalog.findById(speciesId).name
+      val name = PokeGameCatalog.findByDex(dexNumber).nameRu
       _statusBanner.value = "$name установлен на скринсейвер виджета!"
     }
   }
@@ -421,11 +468,97 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
     }
   }
 
-  fun pokeClaimSupply() {
+  // --- Nothing OS Extra Widgets Actions ---
+
+  fun toggleNothingNote(noteId: String) {
     viewModelScope.launch {
-      repository.updatePokeGame { PokeGameCatalog.claimSupplyDrop(it) }
-      WidgetUpdateCoordinator.updatePokeWidget(appContext)
-      _statusBanner.value = "Пополнено: +6 Покеболов, +2 Грейтбола, +1 Ультрабол, +3 Ягоды"
+      repository.updateNothingNotes { prev ->
+        prev.copy(
+          notes = prev.notes.map { n -> if (n.id == noteId) n.copy(isDone = !n.isDone) else n }
+        )
+      }
+      WidgetUpdateCoordinator.updateNothingNotesWidget(appContext)
+    }
+  }
+
+  fun addNothingNote(text: String) {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return
+    viewModelScope.launch {
+      repository.updateNothingNotes { prev ->
+        prev.copy(
+          notes = listOf(NothingNoteItem(id = UUID.randomUUID().toString().take(8), text = trimmed, isDone = false)) + prev.notes
+        )
+      }
+      WidgetUpdateCoordinator.updateNothingNotesWidget(appContext)
+    }
+  }
+
+  fun deleteNothingNote(noteId: String) {
+    viewModelScope.launch {
+      repository.updateNothingNotes { prev ->
+        prev.copy(notes = prev.notes.filterNot { it.id == noteId })
+      }
+      WidgetUpdateCoordinator.updateNothingNotesWidget(appContext)
+    }
+  }
+
+  fun setNothingProgressMode(mode: NothingProgressMode) {
+    viewModelScope.launch {
+      repository.updateNothingProgress { it.copy(mode = mode) }
+      WidgetUpdateCoordinator.updateNothingProgressWidget(appContext)
+    }
+  }
+
+  fun cycleNothingProgressMode() {
+    viewModelScope.launch {
+      repository.updateNothingProgress { prev ->
+        val modes = NothingProgressMode.entries
+        val next = modes[(modes.indexOf(prev.mode) + 1) % modes.size]
+        prev.copy(mode = next)
+      }
+      WidgetUpdateCoordinator.updateNothingProgressWidget(appContext)
+    }
+  }
+
+  fun updateCustomProgress(label: String, current: Int, target: Int) {
+    viewModelScope.launch {
+      repository.updateNothingProgress { prev ->
+        prev.copy(
+          customLabel = label.ifBlank { prev.customLabel },
+          customCurrent = current.coerceAtLeast(0),
+          customTarget = target.coerceAtLeast(1),
+        )
+      }
+      WidgetUpdateCoordinator.updateNothingProgressWidget(appContext)
+    }
+  }
+
+  fun toggleQuickAction(action: NothingQuickActionType) {
+    viewModelScope.launch {
+      repository.updateNothingQuick { prev ->
+        val current = prev.enabledActions
+        val next =
+          if (current.contains(action)) {
+            if (current.size <= 1) current else current - action
+          } else {
+            current + action
+          }
+        prev.copy(enabledActions = next)
+      }
+      WidgetUpdateCoordinator.updateNothingQuickWidget(appContext)
+    }
+  }
+
+  fun updateClockSettings(cityLabel: String, showDateLine: Boolean) {
+    viewModelScope.launch {
+      repository.updateNothingClock { prev ->
+        prev.copy(
+          cityLabel = cityLabel.trim().ifBlank { "LOCAL" }.uppercase(),
+          showDateLine = showDateLine,
+        )
+      }
+      WidgetUpdateCoordinator.updateNothingClockWidget(appContext)
     }
   }
 }

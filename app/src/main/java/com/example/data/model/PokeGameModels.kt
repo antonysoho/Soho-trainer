@@ -3,99 +3,67 @@ package com.example.data.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class ElementType(val label: String, val colorHex: Long) {
-  ELECTRIC("Электро", 0xFFFBC02DL),
-  FIRE("Огонь", 0xFFFF7043L),
-  WATER("Вода", 0xFF42A5F5L),
-  GRASS("Трава", 0xFF66BB6AL),
-  PSYCHIC("Пси", 0xFFAB47BCL),
-  COSMIC("Космос", 0xFF5C6BC0L),
+enum class PokemonType(val label: String, val colorHex: Long) {
+  GRASS("Трава", 0xFF78C850L),
+  FIRE("Огонь", 0xFFF08030L),
+  WATER("Вода", 0xFF6890F0L),
+  ELECTRIC("Электро", 0xFFF8D030L),
+  NORMAL("Нормал", 0xFFA8A878L),
+  POISON("Яд", 0xFFA040A0L),
+  FLYING("Полёт", 0xFFA890F0L),
+  BUG("Насек.", 0xFFA8B820L),
+  GROUND("Земля", 0xFFE0C068L),
+  ROCK("Камень", 0xFFB8A038L),
+  FIGHTING("Боевой", 0xFFC03028L),
+  PSYCHIC("Пси", 0xFFF85888L),
+  GHOST("Призрак", 0xFF705898L),
+  ICE("Лёд", 0xFF98D8D8L),
+  DRAGON("Дракон", 0xFF7038F8L),
+  FAIRY("Фея", 0xFFEE99ACL),
 }
 
 @Serializable
-enum class CreatureRarity(val label: String, val stars: Int, val xpReward: Int) {
-  COMMON("Обычный", 1, 25),
-  RARE("Редкий", 2, 55),
-  EPIC("Эпический", 3, 110),
-  LEGENDARY("Легенда", 4, 240),
-}
-
-@Serializable
-enum class BallType(val label: String, val multiplier: Float, val accentHex: Long) {
-  POKEBALL("Покебол", 1.0f, 0xFFEF5350L),
-  GREATBALL("Грейтбол", 1.55f, 0xFF42A5F5L),
-  ULTRABALL("Ультрабол", 2.25f, 0xFFFFCA28L),
+enum class CreatureRarity(val label: String, val xpReward: Int) {
+  COMMON("Обычный", 20),
+  UNCOMMON("Необычный", 40),
+  RARE("Редкий", 75),
+  LEGENDARY("Легенда", 200),
 }
 
 @Serializable
 enum class HabitatTheme(val label: String, val bgTopHex: Long, val bgBottomHex: Long) {
-  PIXEL_MEADOW("Пиксель-луг", 0xFF1B3B2BL, 0xFF0E2018L),
-  NEON_CITY("Неон-Токио", 0xFF1E2246L, 0xFF101228L),
-  STARLIGHT_PEAK("Звёздный пик", 0xFF2B1C3DL, 0xFF150E22L),
-  SUNSET_SHORE("Тёплый берег", 0xFF42231CL, 0xFF1E110EL),
+  NOTHING_MATRIX("Nothing Матрица", 0xFF141518L, 0xFF0A0B0DL),
+  NOTHING_CRIMSON("Crimson Точка", 0xFF281013L, 0xFF0E0B0CL),
+  NOTHING_PAPER("Светлая бумага", 0xFFEAE8E1L, 0xFFD9D6CDL),
+  GAMEBOY_POCKET("GameBoy Dot", 0xFF1F2B1EL, 0xFF101810L),
 }
 
 @Serializable
-data class CreatureSpecies(
-  val id: String,
+data class Gen1Pokemon(
   val dexNumber: Int,
-  val name: String,
-  val element: ElementType,
+  val nameRu: String,
+  val nameEn: String,
+  val type: PokemonType,
   val rarity: CreatureRarity,
-  val baseCatchRate: Float,
-  val minCp: Int,
-  val maxCp: Int,
-  val description: String,
 )
 
 @Serializable
-data class CaughtEntry(
-  val speciesId: String,
+data class CaughtPokemonEntry(
+  val dexNumber: Int,
   val caughtCount: Int = 1,
-  val bestCp: Int = 100,
-  val nickname: String? = null,
-  val friendshipLevel: Int = 1,
   val firstCaughtAtMillis: Long = System.currentTimeMillis(),
-)
-
-@Serializable
-enum class EncounterStatus {
-  SCREENSAVER,
-  WILD_APPEARED,
-  BROKE_FREE,
-  CAUGHT,
-  FLED,
-}
-
-@Serializable
-data class WildEncounter(
-  val speciesId: String,
-  val cp: Int,
-  val berryApplied: Boolean = false,
-  val throwsAttempted: Int = 0,
-  val lastShakeCount: Int = 0,
-  val statusMessage: String = "Дикий покемон появился!",
 )
 
 @Serializable
 data class PokeGameState(
   val trainerLevel: Int = 1,
   val trainerXp: Int = 0,
-  val stardust: Int = 150,
-  val pokeballs: Int = 12,
-  val greatballs: Int = 4,
-  val ultraballs: Int = 2,
-  val berries: Int = 5,
-  val selectedBall: BallType = BallType.POKEBALL,
-  val catchStreak: Int = 0,
   val totalCaught: Int = 1,
-  val screensaverSpeciesId: String = "voltchu",
-  val habitatTheme: HabitatTheme = HabitatTheme.PIXEL_MEADOW,
-  val status: EncounterStatus = EncounterStatus.SCREENSAVER,
-  val activeEncounter: WildEncounter? = null,
-  val caughtEntries: Map<String, CaughtEntry> =
-    mapOf(
-      "voltchu" to CaughtEntry(speciesId = "voltchu", caughtCount = 1, bestCp = 420, friendshipLevel = 2)
-    ),
-  val lastSupplyClaimMillis: Long = 0L,
+  val screensaverDexNumber: Int = 25, // Pikachu by default
+  val wildSpawnDexNumber: Int? = null,
+  val wildSpawnedAtMillis: Long = 0L,
+  val justCaughtDexNumber: Int? = null,
+  val habitatTheme: HabitatTheme = HabitatTheme.NOTHING_MATRIX,
+  val caughtEntries: Map<Int, CaughtPokemonEntry> =
+    mapOf(25 to CaughtPokemonEntry(dexNumber = 25, caughtCount = 1)),
 )

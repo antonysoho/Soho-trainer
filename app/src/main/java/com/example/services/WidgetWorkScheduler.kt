@@ -23,7 +23,6 @@ class PhotoRotationWorker(
     val current = repo.getPhotoFrameState()
     if (current.photos.isEmpty()) return Result.success()
 
-    // Refresh any cloud-linked images periodically
     val refreshedCount = syncService.refreshCloudPhotos(current.photos)
 
     repo.updatePhotoFrame { state ->
@@ -53,7 +52,6 @@ class WidgetTelemetrySyncWorker(
   override suspend fun doWork(): Result {
     val repo = WidgetSuiteRepository(applicationContext)
 
-    // 1. Battery refresh
     val batterySnapshot = DeviceBatteryReader(applicationContext).readAllDevices()
     repo.mergeBatteryDevices(
       freshDevices = batterySnapshot.devices,
@@ -61,18 +59,15 @@ class WidgetTelemetrySyncWorker(
       phoneTempCelsius = batterySnapshot.phoneTempCelsius,
     )
 
-    // 2. Health Connect refresh
     val healthSnapshot = HealthConnectBridge(applicationContext).readFitbitAndHealthMetrics()
     repo.updateHealthMetrics { healthSnapshot }
 
-    // 3. Media session refresh
     MediaControlBridge(applicationContext).syncActiveMediaSession()
 
-    // 4. Gentle Pokeball supply recharge every sync if running low
-    val poke = repo.getPokeGameState()
-    if (poke.pokeballs < 5) {
-      repo.updatePokeGame { PokeGameCatalog.claimSupplyDrop(it) }
-    }
+    // Occasional wild Gen-1 Pokemon spawn on the 1x1 widget!
+    val updatedPoke = repo.updatePokeGame { PokeGameCatalog.maybeAutoSpawn(it) }
+    val spriteTarget = updatedPoke.wildSpawnDexNumber ?: updatedPoke.screensaverDexNumber
+    PokemonSpriteService(applicationContext).ensureSpriteCached(spriteTarget)
 
     WidgetUpdateCoordinator.updateAllWidgets(applicationContext)
     return Result.success()
@@ -102,7 +97,7 @@ object WidgetWorkScheduler {
 
   fun ensureTelemetrySync(context: Context) {
     val request =
-      PeriodicWorkRequestBuilder<WidgetTelemetrySyncWorker>(30L, TimeUnit.MINUTES)
+      PeriodicWorkRequestBuilder<WidgetTelemetrySyncWorker>(15L, TimeUnit.MINUTES)
         .build()
     WorkManager.getInstance(context).enqueueUniquePeriodicWork(
       TELEMETRY_SYNC_WORK,

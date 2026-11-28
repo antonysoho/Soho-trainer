@@ -161,5 +161,57 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/poke_catch_widget_info" />
         </receiver>
+
+        <!-- 6. Nothing OS Dot Clock Widget -->
+        <receiver
+            android:name=".widgets.NothingClockWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_clock_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nothing_clock_widget_info" />
+        </receiver>
+
+        <!-- 7. Nothing OS Quick Notes Checklist Widget -->
+        <receiver
+            android:name=".widgets.NothingNotesWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_notes_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nothing_notes_widget_info" />
+        </receiver>
+
+        <!-- 8. Nothing OS Dot-Matrix Progress Widget -->
+        <receiver
+            android:name=".widgets.NothingProgressWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_progress_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nothing_progress_widget_info" />
+        </receiver>
+
+        <!-- 9. Nothing OS Quick Toggles Matrix Widget -->
+        <receiver
+            android:name=".widgets.NothingQuickWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_quick_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nothing_quick_widget_info" />
+        </receiver>
     </application>
 </manifest>

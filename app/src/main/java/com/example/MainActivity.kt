@@ -22,11 +22,13 @@ import androidx.compose.material.icons.outlined.CatchingPokemon
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CatchingPokemon
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -48,6 +50,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -60,6 +63,7 @@ import com.example.data.model.PhotoSourceType
 import com.example.ui.PixelWidgetsViewModel
 import com.example.ui.screens.BatteryMediaScreen
 import com.example.ui.screens.HealthFitbitScreen
+import com.example.ui.screens.NothingExtrasScreen
 import com.example.ui.screens.PhotoFrameScreen
 import com.example.ui.screens.PokeDexGameScreen
 import com.example.ui.screens.StudioHubScreen
@@ -71,6 +75,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object RouteDevices
 @Serializable data object RouteHealth
 @Serializable data object RoutePoke
+@Serializable data object RouteNothing
 
 private data class NavTabItem(
   val route: Any,
@@ -115,6 +120,10 @@ private fun PixelWidgetsRoot(
   val mediaState by viewModel.mediaState.collectAsStateWithLifecycle()
   val healthState by viewModel.healthState.collectAsStateWithLifecycle()
   val pokeState by viewModel.pokeState.collectAsStateWithLifecycle()
+  val notesState by viewModel.notesState.collectAsStateWithLifecycle()
+  val progressState by viewModel.progressState.collectAsStateWithLifecycle()
+  val quickState by viewModel.quickState.collectAsStateWithLifecycle()
+  val clockState by viewModel.clockState.collectAsStateWithLifecycle()
   val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
   val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
 
@@ -130,9 +139,10 @@ private fun PixelWidgetsRoot(
       listOf(
         NavTabItem(RouteStudio, "studio", "Студия", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
         NavTabItem(RoutePhotos, "photos", "Фото", Icons.Rounded.PhotoLibrary, Icons.Outlined.PhotoLibrary),
-        NavTabItem(RouteDevices, "devices", "Устройства", Icons.Rounded.BatteryChargingFull, Icons.Outlined.BatteryChargingFull),
-        NavTabItem(RouteHealth, "health", "Здоровье", Icons.Rounded.Favorite, Icons.Outlined.FavoriteBorder),
-        NavTabItem(RoutePoke, "poke", "Покедекс", Icons.Rounded.CatchingPokemon, Icons.Outlined.CatchingPokemon),
+        NavTabItem(RouteDevices, "devices", "Медиа", Icons.Rounded.BatteryChargingFull, Icons.Outlined.BatteryChargingFull),
+        NavTabItem(RouteHealth, "health", "Fitbit", Icons.Rounded.Favorite, Icons.Outlined.FavoriteBorder),
+        NavTabItem(RoutePoke, "poke", "Поке", Icons.Rounded.CatchingPokemon, Icons.Outlined.CatchingPokemon),
+        NavTabItem(RouteNothing, "nothing", "Nothing", Icons.Rounded.Widgets, Icons.Outlined.Widgets),
       )
     }
 
@@ -143,6 +153,7 @@ private fun PixelWidgetsRoot(
         "devices", "battery", "media" -> RouteDevices
         "health" -> RouteHealth
         "poke" -> RoutePoke
+        "nothing" -> RouteNothing
         else -> RouteStudio
       }
     navController.navigate(targetRoute) {
@@ -158,7 +169,6 @@ private fun PixelWidgetsRoot(
     }
   }
 
-  // Launchers
   val galleryPickerLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxItems = 12)) { uris ->
       viewModel.importGalleryPhotos(uris, PhotoSourceType.LOCAL_GALLERY)
@@ -170,11 +180,8 @@ private fun PixelWidgetsRoot(
     }
 
   val bluetoothPermissionLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
       viewModel.refreshBattery()
-      if (!granted) {
-        // Refresh cleanly handles denied state
-      }
     }
 
   val healthPermissionLauncher =
@@ -195,7 +202,7 @@ private fun PixelWidgetsRoot(
         CenterAlignedTopAppBar(
           title = {
             Text(
-              text = "Pixel Widgets",
+              text = "NOTHING // PIXEL WIDGETS",
               style = MaterialTheme.typography.titleLarge,
               fontWeight = FontWeight.Bold,
             )
@@ -216,7 +223,7 @@ private fun PixelWidgetsRoot(
                     contentDescription = tab.label,
                   )
                 },
-                label = { Text(tab.label, maxLines = 1) },
+                label = { Text(tab.label, maxLines = 1, softWrap = false, fontSize = 10.sp) },
                 modifier = Modifier.testTag("nav_${tab.key}"),
               )
             }
@@ -258,6 +265,10 @@ private fun PixelWidgetsRoot(
               mediaState = mediaState,
               healthState = healthState,
               pokeState = pokeState,
+              clockState = clockState,
+              notesState = notesState,
+              progressState = progressState,
+              quickState = quickState,
               onSelectPreviewSize = viewModel::setPreviewSize,
               onPinWidget = viewModel::pinWidgetToHomeScreen,
               onNavigateTab = navigateToTabKey,
@@ -265,8 +276,10 @@ private fun PixelWidgetsRoot(
               onMediaPlayPause = viewModel::mediaPlayPause,
               onMediaPrev = viewModel::mediaPrevious,
               onMediaNext = viewModel::mediaNext,
-              onPokeScan = viewModel::pokeScanWild,
-              onPokeThrow = viewModel::pokeThrowBall,
+              onPokeTap = viewModel::pokeWidgetTap,
+              onPokeSpawnWild = viewModel::pokeTriggerWildSpawn,
+              onToggleNote = viewModel::toggleNothingNote,
+              onCycleProgressMode = viewModel::cycleNothingProgressMode,
             )
           }
 
@@ -337,14 +350,28 @@ private fun PixelWidgetsRoot(
           composable<RoutePoke> {
             PokeDexGameScreen(
               state = pokeState,
-              onScanWild = viewModel::pokeScanWild,
-              onThrowBall = viewModel::pokeThrowBall,
-              onApplyBerry = viewModel::pokeApplyBerry,
-              onSelectBall = viewModel::pokeSelectBall,
-              onReturnScreensaver = viewModel::pokeReturnScreensaver,
-              onSetScreensaverCreature = viewModel::pokeSetScreensaverCreature,
+              onTriggerWildSpawn = viewModel::pokeTriggerWildSpawn,
+              onCatchWild = viewModel::pokeCatchWild,
+              onAcknowledgeCaught = viewModel::pokeAcknowledgeCaught,
+              onSetScreensaver = viewModel::pokeSetScreensaver,
               onSelectHabitat = viewModel::pokeSetHabitat,
-              onClaimSupply = viewModel::pokeClaimSupply,
+            )
+          }
+
+          composable<RouteNothing> {
+            NothingExtrasScreen(
+              clockState = clockState,
+              notesState = notesState,
+              progressState = progressState,
+              quickState = quickState,
+              onUpdateClock = viewModel::updateClockSettings,
+              onToggleNote = viewModel::toggleNothingNote,
+              onAddNote = viewModel::addNothingNote,
+              onDeleteNote = viewModel::deleteNothingNote,
+              onSelectProgressMode = viewModel::setNothingProgressMode,
+              onUpdateCustomProgress = viewModel::updateCustomProgress,
+              onToggleQuickAction = viewModel::toggleQuickAction,
+              onPinWidget = viewModel::pinWidgetToHomeScreen,
             )
           }
         }

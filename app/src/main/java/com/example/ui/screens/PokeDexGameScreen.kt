@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,250 +21,267 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CatchingPokemon
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.model.BallType
-import com.example.data.model.CreatureSpecies
-import com.example.data.model.EncounterStatus
+import coil.compose.AsyncImage
+import com.example.data.model.Gen1Pokemon
 import com.example.data.model.HabitatTheme
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokeGameState
+import com.example.services.PokemonSpriteService
 import com.example.services.WidgetBitmapHelper
-import kotlin.math.roundToInt
+import com.example.ui.theme.NothingChalk
+import com.example.ui.theme.NothingRed
+import java.io.File
+
+private enum class PokedexFilter(val label: String) {
+  ALL("Все 151"),
+  CAUGHT("Пойманные"),
+  UNCAUGHT("Непойманные"),
+}
 
 @Composable
 fun PokeDexGameScreen(
   state: PokeGameState,
-  onScanWild: () -> Unit,
-  onThrowBall: () -> Unit,
-  onApplyBerry: () -> Unit,
-  onSelectBall: (BallType) -> Unit,
-  onReturnScreensaver: () -> Unit,
-  onSetScreensaverCreature: (String) -> Unit,
+  onTriggerWildSpawn: () -> Unit,
+  onCatchWild: () -> Unit,
+  onAcknowledgeCaught: () -> Unit,
+  onSetScreensaver: (Int) -> Unit,
   onSelectHabitat: (HabitatTheme) -> Unit,
-  onClaimSupply: () -> Unit,
 ) {
-  val isEncounter = state.status != EncounterStatus.SCREENSAVER && state.activeEncounter != null
-  val activeId = if (isEncounter) state.activeEncounter!!.speciesId else state.screensaverSpeciesId
-  val activeSpecies = PokeGameCatalog.findById(activeId)
+  val context = LocalContext.current
+  var query by remember { mutableStateOf("") }
+  var filter by remember { mutableStateOf(PokedexFilter.ALL) }
+
+  val activeDex = state.wildSpawnDexNumber ?: state.justCaughtDexNumber ?: state.screensaverDexNumber
+  val activePokemon = PokeGameCatalog.findByDex(activeDex)
+  val isWild = state.wildSpawnDexNumber != null
+  val isJustCaught = state.justCaughtDexNumber != null
   val xpGoal = PokeGameCatalog.xpForNextLevel(state.trainerLevel)
 
+  val stageSprite by produceState<Bitmap?>(initialValue = null, key1 = activeDex) {
+    value = PokemonSpriteService(context).ensureSpriteCached(activeDex)
+  }
+
   val stageArt =
-    remember(activeSpecies.id, state.habitatTheme, isEncounter) {
-      WidgetBitmapHelper.renderCreatureArtwork(
-        species = activeSpecies,
+    remember(activeDex, stageSprite, state.habitatTheme, isWild) {
+      WidgetBitmapHelper.renderPokemonSceneBitmap(
+        pokemon = activePokemon,
+        spriteBitmap = stageSprite,
         habitat = state.habitatTheme,
         sizePx = 280,
-        isWildEncounter = isEncounter,
+        isWild = isWild,
       ).asImageBitmap()
     }
+
+  val filteredList =
+    remember(query, filter, state.caughtEntries) {
+      val q = query.trim().lowercase()
+      PokeGameCatalog.gen1List.filter { p ->
+        val matchesFilter =
+          when (filter) {
+            PokedexFilter.ALL -> true
+            PokedexFilter.CAUGHT -> state.caughtEntries.containsKey(p.dexNumber)
+            PokedexFilter.UNCAUGHT -> !state.caughtEntries.containsKey(p.dexNumber)
+          }
+        val matchesQuery =
+          q.isEmpty() ||
+            p.nameRu.lowercase().contains(q) ||
+            p.nameEn.lowercase().contains(q) ||
+            p.dexNumber.toString() == q.removePrefix("#")
+        matchesFilter && matchesQuery
+      }
+    }
+
+  val chunkedRows = remember(filteredList) { filteredList.chunked(2) }
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    // 1. Trainer Stats & Supply Card
+    // 1. Trainer Stats
     item {
       Surface(
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
       ) {
         Column(modifier = Modifier.padding(18.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text("Тренер Ур. ${state.trainerLevel}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-              Text(
-                text = "Декс: ${state.caughtEntries.size}/${PokeGameCatalog.speciesList.size} · Поймано: ${state.totalCaught} · Пыль: ${state.stardust}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            FilledTonalButton(onClick = onClaimSupply, modifier = Modifier.testTag("poke_supply_btn")) {
-              Icon(Icons.Rounded.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text("Припасы")
-            }
+            Box(modifier = Modifier.size(8.dp).background(NothingRed, CircleShape))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "КАНТО POKEDEX · УР. ${state.trainerLevel}",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              modifier = Modifier.weight(1f),
+            )
+            Text(
+              text = "${state.caughtEntries.size} / 151",
+              style = MaterialTheme.typography.titleMedium,
+              color = NothingRed,
+              fontWeight = FontWeight.Bold,
+            )
           }
           Spacer(modifier = Modifier.height(10.dp))
           LinearProgressIndicator(
             progress = { (state.trainerXp.toFloat() / xpGoal.coerceAtLeast(1)).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+            color = NothingRed,
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
           )
-          Spacer(modifier = Modifier.height(4.dp))
+          Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = "Опыт: ${state.trainerXp} / $xpGoal XP · Серия поимок: ${state.catchStreak}",
+            text = "Опыт: ${state.trainerXp} / $xpGoal XP · Всего поймано: ${state.totalCaught}",
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
     }
 
-    // 2. Interactive Arena / Screensaver Stage
+    // 2. Active Stage (Wild Encounter or Screensaver)
     item {
       Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, if (isWild) NothingRed else MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
       ) {
         Column(modifier = Modifier.padding(18.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Surface(shape = RoundedCornerShape(10.dp), color = Color(activeSpecies.element.colorHex)) {
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = if (isWild) NothingRed else Color(activePokemon.type.colorHex),
+            ) {
               Text(
-                text = if (state.status == EncounterStatus.SCREENSAVER) "На скринсейвере" else "${activeSpecies.element.label} · ${activeSpecies.rarity.label}",
-                color = Color.Black,
+                text =
+                  when {
+                    isWild -> "ДИКИЙ ПОЯВИЛСЯ"
+                    isJustCaught -> "ПОЙМАН!"
+                    else -> "СКРИНСЕЙВЕР 1×1"
+                  },
+                color = if (isWild) NothingChalk else Color.Black,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
               )
             }
             Spacer(modifier = Modifier.weight(1f))
             Text(
-              text = "#${activeSpecies.dexNumber.toString().padStart(2, '0')}",
-              style = MaterialTheme.typography.labelMedium,
+              text = "#${activePokemon.dexNumber.toString().padStart(3, '0')}",
+              style = MaterialTheme.typography.labelLarge,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
 
           Spacer(modifier = Modifier.height(12.dp))
+
           Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
               bitmap = stageArt,
-              contentDescription = activeSpecies.name,
-              modifier = Modifier.size(124.dp).clip(RoundedCornerShape(24.dp)),
+              contentDescription = activePokemon.nameRu,
+              filterQuality = FilterQuality.None,
+              modifier = Modifier.size(118.dp).clip(RoundedCornerShape(22.dp)),
             )
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-              Text(activeSpecies.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-              Spacer(modifier = Modifier.height(4.dp))
-              val enc = state.activeEncounter
-              if (isEncounter && enc != null) {
-                val pct =
-                  (PokeGameCatalog.computeCatchChance(
-                    species = activeSpecies,
-                    ball = state.selectedBall,
-                    berryApplied = enc.berryApplied,
-                    trainerLevel = state.trainerLevel,
-                  ) * 100).roundToInt()
-                Text("CP ${enc.cp} · Шанс поимки $pct%", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(enc.statusMessage, style = MaterialTheme.typography.bodyMedium)
-              } else {
-                val entry = state.caughtEntries[activeSpecies.id]
-                Text("Лучший CP: ${entry?.bestCp ?: activeSpecies.minCp} · Дружба: ${entry?.friendshipLevel ?: 1}", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(activeSpecies.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              }
+              Text(activePokemon.nameRu, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+              Text(
+                text = "${activePokemon.nameEn} · ${activePokemon.type.label} · ${activePokemon.rarity.label}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              Spacer(modifier = Modifier.height(6.dp))
+              Text(
+                text =
+                  when {
+                    isWild -> "Нажмите кнопку ниже или прямо на виджет 1×1, чтобы поймать!"
+                    isJustCaught -> "Отличная поимка! Можете сразу поставить его на скринсейвер."
+                    else -> "Периодически на виджете появляется новый дикий покемон."
+                  },
+                style = MaterialTheme.typography.bodyMedium,
+              )
             }
           }
 
           Spacer(modifier = Modifier.height(14.dp))
 
-          // Ball selection strip
-          Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            BallType.entries.forEach { ball ->
-              val count = PokeGameCatalog.ballCount(state, ball)
-              FilterChip(
-                selected = state.selectedBall == ball,
-                onClick = { onSelectBall(ball) },
-                label = { Text("${ball.label} ($count)") },
-              )
-            }
-          }
-
-          Spacer(modifier = Modifier.height(12.dp))
-
-          val inBattle = state.status == EncounterStatus.WILD_APPEARED || state.status == EncounterStatus.BROKE_FREE
           when {
-            state.status == EncounterStatus.SCREENSAVER -> {
+            isWild -> {
               Button(
-                onClick = onScanWild,
-                modifier = Modifier.fillMaxWidth().testTag("poke_scan_btn"),
+                onClick = onCatchWild,
+                colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
+                modifier = Modifier.fillMaxWidth().testTag("poke_catch_one_tap_btn"),
               ) {
-                Icon(Icons.Rounded.Search, contentDescription = null)
+                Icon(Icons.Rounded.CatchingPokemon, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Искать дикого покемона")
+                Text("Поймать ${activePokemon.nameRu} в 1 касание!")
               }
             }
-            inBattle -> {
+            isJustCaught -> {
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(
-                  onClick = onApplyBerry,
-                  enabled = state.berries > 0 && state.activeEncounter?.berryApplied == false,
-                  modifier = Modifier.testTag("poke_berry_btn"),
-                ) {
-                  Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(18.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text("Ягода (${state.berries})")
-                }
                 Button(
-                  onClick = onThrowBall,
-                  colors = ButtonDefaults.buttonColors(containerColor = Color(state.selectedBall.accentHex), contentColor = Color.Black),
-                  modifier = Modifier.weight(1f).testTag("poke_throw_btn"),
+                  onClick = { onSetScreensaver(activePokemon.dexNumber) },
+                  colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
+                  modifier = Modifier.weight(1f),
                 ) {
-                  Icon(Icons.Rounded.CatchingPokemon, contentDescription = null)
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Text("Бросить!")
-                }
-                OutlinedButton(onClick = onReturnScreensaver) {
-                  Text("Уйти")
-                }
-              }
-            }
-            state.status == EncounterStatus.CAUGHT -> {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(
-                  onClick = { onSetScreensaverCreature(activeSpecies.id) },
-                  modifier = Modifier.weight(1f).testTag("poke_pin_caught_btn"),
-                ) {
-                  Icon(Icons.Rounded.Star, contentDescription = null)
+                  Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(18.dp))
                   Spacer(modifier = Modifier.width(6.dp))
                   Text("На скринсейвер")
                 }
-                Button(onClick = onScanWild, modifier = Modifier.weight(1f)) {
-                  Text("Искать ещё")
+                OutlinedButton(onClick = onAcknowledgeCaught) {
+                  Text("Готово")
                 }
               }
             }
             else -> {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onScanWild, modifier = Modifier.weight(1f)) { Text("Искать снова") }
-                OutlinedButton(onClick = onReturnScreensaver) { Text("Скринсейвер") }
+              Button(
+                onClick = onTriggerWildSpawn,
+                colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
+                modifier = Modifier.fillMaxWidth().testTag("poke_spawn_btn"),
+              ) {
+                Icon(Icons.Rounded.Search, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Приманить дикого покемона на виджет")
               }
             }
           }
@@ -272,17 +292,18 @@ fun PokeDexGameScreen(
     // 3. Habitat Theme Picker
     item {
       Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
       ) {
         Column(modifier = Modifier.padding(16.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = NothingRed)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Фон скринсейвера виджета", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Фон виджета и скринсейвера", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
           }
-          Spacer(modifier = Modifier.height(10.dp))
+          Spacer(modifier = Modifier.height(8.dp))
           Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -292,6 +313,7 @@ fun PokeDexGameScreen(
                 selected = state.habitatTheme == theme,
                 onClick = { onSelectHabitat(theme) },
                 label = { Text(theme.label) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = NothingRed, selectedLabelColor = NothingChalk),
               )
             }
           }
@@ -299,35 +321,55 @@ fun PokeDexGameScreen(
       }
     }
 
-    // 4. Pokedex Collection & Screensaver Selector
+    // 4. Search & Filter for 151 Gen 1 Pokedex
     item {
       Column(modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp)) {
         Text(
-          text = "Покедекс — нажмите на пойманного для скринсейвера",
+          text = "Покедекс 1 поколения (151)",
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
         )
-        Spacer(modifier = Modifier.height(10.dp))
-
-        val rows = PokeGameCatalog.speciesList.chunked(2)
-        rows.forEach { pair ->
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            pair.forEach { species ->
-              val caught = state.caughtEntries[species.id]
-              val isScreensaver = state.screensaverSpeciesId == species.id
-              PokedexCreatureCard(
-                species = species,
-                caughtCount = caught?.caughtCount ?: 0,
-                bestCp = caught?.bestCp,
-                isScreensaver = isScreensaver,
-                onSelectForScreensaver = {
-                  if (caught != null) onSetScreensaverCreature(species.id)
-                },
-                modifier = Modifier.weight(1f),
-              )
-            }
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+          value = query,
+          onValueChange = { query = it },
+          label = { Text("Поиск по имени или номеру (#025, Пикачу)") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("pokedex_search_input"),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          PokedexFilter.entries.forEach { f ->
+            FilterChip(
+              selected = filter == f,
+              onClick = { filter = f },
+              label = { Text(f.label) },
+              colors = FilterChipDefaults.filterChipColors(selectedContainerColor = NothingRed, selectedLabelColor = NothingChalk),
+            )
           }
-          Spacer(modifier = Modifier.height(10.dp))
+        }
+      }
+    }
+
+    items(chunkedRows, key = { row -> row.first().dexNumber }) { pair ->
+      Row(
+        modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        pair.forEach { pokemon ->
+          val caught = state.caughtEntries[pokemon.dexNumber]
+          PokedexGen1Card(
+            pokemon = pokemon,
+            caughtCount = caught?.caughtCount ?: 0,
+            isScreensaver = state.screensaverDexNumber == pokemon.dexNumber,
+            onSelectForScreensaver = {
+              if (caught != null) onSetScreensaver(pokemon.dexNumber)
+            },
+            modifier = Modifier.weight(1f),
+          )
+        }
+        if (pair.size == 1) {
+          Spacer(modifier = Modifier.weight(1f))
         }
       }
     }
@@ -335,65 +377,66 @@ fun PokeDexGameScreen(
 }
 
 @Composable
-private fun PokedexCreatureCard(
-  species: CreatureSpecies,
+private fun PokedexGen1Card(
+  pokemon: Gen1Pokemon,
   caughtCount: Int,
-  bestCp: Int?,
   isScreensaver: Boolean,
   onSelectForScreensaver: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
   val unlocked = caughtCount > 0
-  val bmp =
-    remember(species.id) {
-      WidgetBitmapHelper.renderCreatureArtwork(
-        species = species,
-        habitat = null,
-        sizePx = 140,
-      ).asImageBitmap()
+  val cachedFile = remember(pokemon.dexNumber) { PokemonSpriteService(context).spriteFile(pokemon.dexNumber) }
+  val spriteModel: Any =
+    if (cachedFile.exists()) {
+      cachedFile
+    } else {
+      "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${pokemon.dexNumber}.png"
     }
 
   Surface(
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(18.dp),
     color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    border = BorderStroke(if (isScreensaver) 2.dp else 1.dp, if (isScreensaver) NothingRed else MaterialTheme.colorScheme.outline),
     modifier =
       modifier
-        .then(
-          if (isScreensaver) {
-            Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp))
-          } else {
-            Modifier
-          }
-        )
         .clickable(enabled = unlocked, onClick = onSelectForScreensaver)
-        .alpha(if (unlocked) 1f else 0.52f),
+        .alpha(if (unlocked) 1f else 0.45f),
   ) {
     Row(
       modifier = Modifier.padding(10.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Image(
-        bitmap = bmp,
-        contentDescription = species.name,
-        modifier = Modifier.size(52.dp),
+      AsyncImage(
+        model = spriteModel,
+        contentDescription = pokemon.nameRu,
+        filterQuality = FilterQuality.None,
+        modifier = Modifier.size(50.dp),
       )
       Spacer(modifier = Modifier.width(8.dp))
       Column(modifier = Modifier.weight(1f)) {
         Text(
-          text = if (unlocked) species.name else "???",
+          text = "#${pokemon.dexNumber.toString().padStart(3, '0')}",
+          style = MaterialTheme.typography.labelSmall,
+          color = if (isScreensaver) NothingRed else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+          text = if (unlocked) pokemon.nameRu else pokemon.nameEn,
           style = MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Bold,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
         Text(
-          text = if (unlocked) "CP ${bestCp ?: species.minCp} · ×$caughtCount" else species.rarity.label,
+          text =
+            when {
+              isScreensaver -> "★ Скринсейвер"
+              unlocked -> "Пойман ×$caughtCount"
+              else -> pokemon.type.label
+            },
           style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          color = if (isScreensaver) NothingRed else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (isScreensaver) {
-          Text("★ Скринсейвер", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-        }
       }
     }
   }

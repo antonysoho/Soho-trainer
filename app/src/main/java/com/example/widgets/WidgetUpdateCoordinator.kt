@@ -24,11 +24,31 @@ object WidgetUpdateCoordinator {
     runCatching { PokeCatchWidget().updateAll(context) }
   }
 
+  suspend fun updateNothingClockWidget(context: Context) {
+    runCatching { NothingClockWidget().updateAll(context) }
+  }
+
+  suspend fun updateNothingNotesWidget(context: Context) {
+    runCatching { NothingNotesWidget().updateAll(context) }
+  }
+
+  suspend fun updateNothingProgressWidget(context: Context) {
+    runCatching { NothingProgressWidget().updateAll(context) }
+  }
+
+  suspend fun updateNothingQuickWidget(context: Context) {
+    runCatching { NothingQuickWidget().updateAll(context) }
+  }
+
   suspend fun updateAllWidgets(context: Context) {
     updatePhotoFrameWidget(context)
     updateBatteryWidget(context)
     updateMediaWidget(context)
     updateHealthWidget(context)
     updatePokeWidget(context)
+    updateNothingClockWidget(context)
+    updateNothingNotesWidget(context)
+    updateNothingProgressWidget(context)
+    updateNothingQuickWidget(context)
   }
 }

@@ -17,11 +17,13 @@ import com.example.data.model.MediaPlaybackState
 import com.example.data.model.SpotifyPlaylistItem
 import com.example.media.PixelMediaNotificationListener
 import com.example.widgets.WidgetUpdateCoordinator
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URLEncoder
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -49,9 +51,14 @@ class MediaControlBridge(private val context: Context) {
   }
 
   suspend fun syncActiveMediaSession() {
+    syncFromController(getActiveController())
+  }
+
+  suspend fun syncFromController(controller: MediaController?) {
     withContext(Dispatchers.IO) {
       val hasAccess = hasNotificationAccess()
-      val controller = getActiveController()
+      val prevState = repository.getMediaSuiteState().playback
+
       if (controller == null) {
         repository.updateMediaSuite { prev ->
           prev.copy(
@@ -71,6 +78,7 @@ class MediaControlBridge(private val context: Context) {
       val title =
         meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
           ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+          ?: prevState.trackTitle.takeIf { it != "Нет активного трека" }
           ?: "Без названия"
       val artist =
         meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
@@ -84,16 +92,54 @@ class MediaControlBridge(private val context: Context) {
       val artBitmap =
         meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
           ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-      val artPath =
-        artBitmap?.let { bmp ->
-          val file = File(artDir(), "current_album_art.jpg")
+          ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+
+      val signature = "${title}_${artist}_${album}_${artBitmap?.width ?: 0}_${artBitmap?.height ?: 0}"
+      val nextRev = prevState.revision + 1L
+
+      var newArtPath = prevState.artLocalPath
+      if (artBitmap != null) {
+        val baos = ByteArrayOutputStream()
+        artBitmap.compress(Bitmap.CompressFormat.JPEG, 86, baos)
+        val bytes = baos.toByteArray()
+        val artSig = "${signature}_${bytes.size}_${bytes.contentHashCode()}"
+        if (artSig != prevState.artSignature || prevState.artLocalPath == null) {
+          // Delete stale cached covers so Glance/RemoteViews always loads the fresh cover
+          artDir().listFiles()?.filter { it.name.startsWith("art_rev_") }?.forEach { runCatching { it.delete() } }
+          val file = File(artDir(), "art_rev_${nextRev}.jpg")
           runCatching {
-            FileOutputStream(file).use { out ->
-              bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
-            }
-            file.absolutePath
-          }.getOrNull()
+            FileOutputStream(file).use { it.write(bytes) }
+            newArtPath = file.absolutePath
+          }
+          repository.updateMediaSuite { prev ->
+            prev.copy(
+              playback =
+                MediaPlaybackState(
+                  trackTitle = title,
+                  artistName = artist,
+                  albumName = album,
+                  packageName = controller.packageName,
+                  isPlaying = isPlaying,
+                  positionMs = pos,
+                  durationMs = duration,
+                  artLocalPath = newArtPath,
+                  artSignature = artSig,
+                  hasNotificationAccess = hasAccess,
+                  activePlaylistId = prev.playback.activePlaylistId,
+                  revision = nextRev,
+                  updatedAtMillis = System.currentTimeMillis(),
+                )
+            )
+          }
+          WidgetUpdateCoordinator.updateMediaWidget(context)
+          return@withContext
         }
+      } else if (title != prevState.trackTitle || artist != prevState.artistName) {
+        // Track changed without embedded bitmap yet (rare mid-transition); clear stale cover if album changed
+        if (album != prevState.albumName) {
+          newArtPath = null
+        }
+      }
 
       repository.updateMediaSuite { prev ->
         prev.copy(
@@ -106,9 +152,11 @@ class MediaControlBridge(private val context: Context) {
               isPlaying = isPlaying,
               positionMs = pos,
               durationMs = duration,
-              artLocalPath = artPath ?: prev.playback.artLocalPath,
+              artLocalPath = newArtPath,
+              artSignature = prev.playback.artSignature,
               hasNotificationAccess = hasAccess,
               activePlaylistId = prev.playback.activePlaylistId,
+              revision = nextRev,
               updatedAtMillis = System.currentTimeMillis(),
             )
         )
@@ -128,15 +176,18 @@ class MediaControlBridge(private val context: Context) {
           controller.transportControls.play()
         }
         repository.updateMediaSuite { prev ->
-          prev.copy(playback = prev.playback.copy(isPlaying = !isPlaying))
+          prev.copy(playback = prev.playback.copy(isPlaying = !isPlaying, revision = prev.playback.revision + 1))
         }
+        WidgetUpdateCoordinator.updateMediaWidget(context)
+        delay(180)
+        syncFromController(getActiveController())
       } else {
         dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         repository.updateMediaSuite { prev ->
-          prev.copy(playback = prev.playback.copy(isPlaying = !prev.playback.isPlaying))
+          prev.copy(playback = prev.playback.copy(isPlaying = !prev.playback.isPlaying, revision = prev.playback.revision + 1))
         }
+        WidgetUpdateCoordinator.updateMediaWidget(context)
       }
-      WidgetUpdateCoordinator.updateMediaWidget(context)
     }
   }
 
@@ -148,7 +199,8 @@ class MediaControlBridge(private val context: Context) {
       } else {
         dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
       }
-      syncActiveMediaSession()
+      delay(250)
+      syncFromController(getActiveController())
     }
   }
 
@@ -160,7 +212,8 @@ class MediaControlBridge(private val context: Context) {
       } else {
         dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
       }
-      syncActiveMediaSession()
+      delay(250)
+      syncFromController(getActiveController())
     }
   }
 
@@ -192,9 +245,6 @@ class MediaControlBridge(private val context: Context) {
     }
   }
 
-  /**
-   * Resolves real Spotify playlist title & cover art using Spotify's public oEmbed endpoint (no API key needed).
-   */
   suspend fun addSpotifyPlaylistByUrl(rawInput: String): Result<SpotifyPlaylistItem> =
     withContext(Dispatchers.IO) {
       runCatching {
@@ -235,7 +285,7 @@ class MediaControlBridge(private val context: Context) {
             spotifyUri = spotifyUri,
             webUrl = webUrl,
             coverLocalPath = coverPath,
-            accentHex = 0xFF1DB954L,
+            accentHex = 0xFFD71921L,
             isPinned = true,
           )
 

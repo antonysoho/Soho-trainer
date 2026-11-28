@@ -38,6 +38,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -82,13 +83,14 @@ class HealthFitbitWidget : GlanceAppWidget() {
         state.stepsToday.toString()
       }
     val stepsRingBitmap: Bitmap =
-      WidgetBitmapHelper.renderProgressRingBitmap(
+      WidgetBitmapHelper.renderDotMatrixRingBitmap(
         sizePx = 144,
         progress = if (state.status == HealthConnectionStatus.CONNECTED) progress else 0.08f,
-        trackColor = 0x3300B0B9,
-        progressColor = 0xFF00B0B9.toInt(),
+        inactiveDotColor = 0xFF2B2D33.toInt(),
+        activeDotColor = 0xFFF3F3F1.toInt(),
+        headDotColor = 0xFFD71921.toInt(),
         centerText = stepsLabel,
-        textColor = 0xFFE3EAE5.toInt(),
+        textColor = 0xFFF3F3F1.toInt(),
       )
 
     provideContent {
@@ -110,7 +112,7 @@ class HealthFitbitWidget : GlanceAppWidget() {
   ) {
     val fallback =
       RemoteViews(context.packageName, android.R.layout.simple_list_item_1).apply {
-        setTextViewText(android.R.id.text1, "Health & Fitbit: нажмите для подключения")
+        setTextViewText(android.R.id.text1, "NOTHING // HEALTH & FITBIT")
       }
     AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, fallback)
   }
@@ -142,54 +144,42 @@ private fun HealthFitbitWidgetContent(
 
   val sleepH = state.sleepMinutesLastNight / 60
   val sleepM = state.sleepMinutesLastNight % 60
-  val sleepText = if (state.sleepMinutesLastNight > 0) "${sleepH}ч ${sleepM}м" else "—"
-  val hrText = state.latestHeartRateBpm?.let { "$it уд/м" } ?: "—"
-  val kmText = String.format(Locale.US, "%.1f км", state.distanceMeters / 1000.0)
+  val sleepText = if (state.sleepMinutesLastNight > 0) "${sleepH}h${sleepM}m" else "--"
+  val hrText = state.latestHeartRateBpm?.let { "$it BPM" } ?: "--"
+  val kmText = String.format(Locale.US, "%.1f KM", state.distanceMeters / 1000.0)
 
   Column(
     modifier =
       GlanceModifier
         .fillMaxSize()
-        .background(GlanceTheme.colors.widgetBackground)
-        .cornerRadius(26.dp)
+        .background(ColorProvider(Color(0xFF0E0F11)))
+        .cornerRadius(24.dp)
         .padding(12.dp)
         .clickable(actionStartActivity(launchIntent)),
   ) {
-    // Header
     Row(
       modifier = GlanceModifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Box(
-        modifier =
-          GlanceModifier
-            .background(ColorProvider(Color(0xFF00B0B9)))
-            .cornerRadius(10.dp)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
-      ) {
-        Text(
-          text = if (state.fitbitSourceDetected) "Fitbit" else "Health",
-          style = TextStyle(color = ColorProvider(Color.Black), fontSize = 10.sp, fontWeight = FontWeight.Bold),
-        )
-      }
+      Box(modifier = GlanceModifier.size(7.dp).background(ColorProvider(Color(0xFFD71921))).cornerRadius(4.dp)) {}
       Spacer(modifier = GlanceModifier.width(6.dp))
       Text(
-        text = if (isCompact) "Пульс/Шаги" else "Health Connect",
+        text = if (state.fitbitSourceDetected) "FITBIT // HEALTH" else "HEALTH CONNECT",
         maxLines = 1,
         modifier = GlanceModifier.defaultWeight(),
-        style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+        style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold),
       )
       Box(
         modifier =
           GlanceModifier
-            .background(GlanceTheme.colors.primaryContainer)
+            .background(ColorProvider(Color(0xFF1D1E22)))
             .cornerRadius(12.dp)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
             .clickable(actionRunCallback<SyncHealthWidgetAction>()),
       ) {
         Text(
           text = "↻",
-          style = TextStyle(color = GlanceTheme.colors.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+          style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold),
         )
       }
     }
@@ -201,21 +191,21 @@ private fun HealthFitbitWidgetContent(
         modifier =
           GlanceModifier
             .fillMaxSize()
-            .background(GlanceTheme.colors.surfaceVariant)
-            .cornerRadius(18.dp)
+            .background(ColorProvider(Color(0xFF191A1D)))
+            .cornerRadius(16.dp)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         Text(
-          text = "Подключить Fitbit",
-          style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+          text = "ПОДКЛЮЧИТЬ FITBIT",
+          style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold),
         )
         Spacer(modifier = GlanceModifier.height(4.dp))
         Text(
-          text = state.errorNote ?: "Нажмите для доступа к Health Connect",
+          text = (state.errorNote ?: "HEALTH CONNECT").uppercase(),
           maxLines = 2,
-          style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
+          style = TextStyle(color = ColorProvider(Color(0xFF9A9CA2)), fontFamily = FontFamily.Monospace, fontSize = 9.sp),
         )
       }
     } else if (isCompact) {
@@ -223,43 +213,34 @@ private fun HealthFitbitWidgetContent(
         modifier = GlanceModifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Image(
-          provider = ImageProvider(stepsRing),
-          contentDescription = "Шаги",
-          modifier = GlanceModifier.size(54.dp),
-        )
+        Image(provider = ImageProvider(stepsRing), contentDescription = "Шаги", modifier = GlanceModifier.size(52.dp))
         Spacer(modifier = GlanceModifier.width(8.dp))
         Column {
           Text(
             text = "${state.stepsToday}",
-            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 14.sp, fontWeight = FontWeight.Bold),
           )
           Text(
-            text = "❤️ $hrText",
-            style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
+            text = hrText,
+            style = TextStyle(color = ColorProvider(Color(0xFFD71921)), fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Bold),
           )
         }
       }
     } else {
-      // Wide / Medium / Expanded Layout
       Row(
         modifier = GlanceModifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Image(
-          provider = ImageProvider(stepsRing),
-          contentDescription = "Шаги",
-          modifier = GlanceModifier.size(56.dp),
-        )
+        Image(provider = ImageProvider(stepsRing), contentDescription = "Шаги", modifier = GlanceModifier.size(54.dp))
         Spacer(modifier = GlanceModifier.width(10.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
           Text(
-            text = "${state.stepsToday} шагов",
-            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+            text = "${state.stepsToday} STEPS",
+            style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 15.sp, fontWeight = FontWeight.Bold),
           )
           Text(
-            text = "Цель ${state.stepsGoal} · $kmText",
-            style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
+            text = "GOAL ${state.stepsGoal} · $kmText",
+            style = TextStyle(color = ColorProvider(Color(0xFF9A9CA2)), fontFamily = FontFamily.Monospace, fontSize = 10.sp),
           )
         }
       }
@@ -267,26 +248,11 @@ private fun HealthFitbitWidgetContent(
       if (isTall) {
         Spacer(modifier = GlanceModifier.height(8.dp))
         Row(modifier = GlanceModifier.fillMaxWidth()) {
-          HealthMetricTile(
-            label = "Пульс",
-            value = hrText,
-            accent = Color(0xFFFF6E6E),
-            modifier = GlanceModifier.defaultWeight(),
-          )
+          NothingHealthTile("PULSE", hrText, true, GlanceModifier.defaultWeight())
           Spacer(modifier = GlanceModifier.width(6.dp))
-          HealthMetricTile(
-            label = "Сон",
-            value = sleepText,
-            accent = Color(0xFF9C8CFF),
-            modifier = GlanceModifier.defaultWeight(),
-          )
+          NothingHealthTile("SLEEP", sleepText, false, GlanceModifier.defaultWeight())
           Spacer(modifier = GlanceModifier.width(6.dp))
-          HealthMetricTile(
-            label = "Калории",
-            value = "${state.activeCaloriesKcal} ккал",
-            accent = Color(0xFFFFB74D),
-            modifier = GlanceModifier.defaultWeight(),
-          )
+          NothingHealthTile("KCAL", "${state.activeCaloriesKcal}", false, GlanceModifier.defaultWeight())
         }
       }
 
@@ -296,14 +262,14 @@ private fun HealthFitbitWidgetContent(
           modifier =
             GlanceModifier
               .fillMaxWidth()
-              .background(GlanceTheme.colors.secondaryContainer)
-              .cornerRadius(14.dp)
+              .background(ColorProvider(Color(0xFF191A1D)))
+              .cornerRadius(12.dp)
               .padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
           Text(
-            text = "Источник: ${state.sourceAppLabel}",
+            text = "SOURCE: ${state.sourceAppLabel.uppercase()}",
             maxLines = 1,
-            style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 11.sp, fontWeight = FontWeight.Medium),
+            style = TextStyle(color = ColorProvider(Color(0xFF9A9CA2)), fontFamily = FontFamily.Monospace, fontSize = 10.sp),
           )
         }
       }
@@ -312,28 +278,29 @@ private fun HealthFitbitWidgetContent(
 }
 
 @Composable
-private fun HealthMetricTile(
+private fun NothingHealthTile(
   label: String,
   value: String,
-  accent: Color,
-  modifier: GlanceModifier = GlanceModifier,
+  isAccent: Boolean,
+  modifier: GlanceModifier,
 ) {
   Column(
-    modifier =
-      modifier
-        .background(GlanceTheme.colors.surfaceVariant)
-        .cornerRadius(16.dp)
-        .padding(8.dp),
+    modifier = modifier.background(ColorProvider(Color(0xFF191A1D))).cornerRadius(14.dp).padding(8.dp),
   ) {
     Text(
       text = label,
-      style = TextStyle(color = ColorProvider(accent), fontSize = 10.sp, fontWeight = FontWeight.Bold),
+      style = TextStyle(
+        color = ColorProvider(if (isAccent) Color(0xFFD71921) else Color(0xFF9A9CA2)),
+        fontFamily = FontFamily.Monospace,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Bold,
+      ),
     )
     Spacer(modifier = GlanceModifier.height(2.dp))
     Text(
       text = value,
       maxLines = 1,
-      style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+      style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold),
     )
   }
 }

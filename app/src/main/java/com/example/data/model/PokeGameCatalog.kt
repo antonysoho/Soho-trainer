@@ -1,362 +1,247 @@
 package com.example.data.model
 
-import kotlin.math.roundToInt
 import kotlin.random.Random
 
 object PokeGameCatalog {
-  val speciesList: List<CreatureSpecies> =
+
+  private fun p(dex: Int, ru: String, en: String, type: PokemonType, rarity: CreatureRarity = CreatureRarity.COMMON) =
+    Gen1Pokemon(dex, ru, en, type, rarity)
+
+  val gen1List: List<Gen1Pokemon> =
     listOf(
-      CreatureSpecies(
-        id = "voltchu",
-        dexNumber = 1,
-        name = "Вольтчу",
-        element = ElementType.ELECTRIC,
-        rarity = CreatureRarity.COMMON,
-        baseCatchRate = 0.62f,
-        minCp = 180,
-        maxCp = 560,
-        description = "Игривый электро-питомец, заряжающий экран тёплыми искрами.",
-      ),
-      CreatureSpecies(
-        id = "pyrofox",
-        dexNumber = 2,
-        name = "Пиролис",
-        element = ElementType.FIRE,
-        rarity = CreatureRarity.COMMON,
-        baseCatchRate = 0.58f,
-        minCp = 210,
-        maxCp = 620,
-        description = "Хвост этого лисёнка мерцает как угли уютного костра.",
-      ),
-      CreatureSpecies(
-        id = "aquafin",
-        dexNumber = 3,
-        name = "Аквафин",
-        element = ElementType.WATER,
-        rarity = CreatureRarity.COMMON,
-        baseCatchRate = 0.60f,
-        minCp = 190,
-        maxCp = 580,
-        description = "Скользит по каплям дождя и обожает прохладный утренний туман.",
-      ),
-      CreatureSpecies(
-        id = "mosspuff",
-        dexNumber = 4,
-        name = "Мосспаф",
-        element = ElementType.GRASS,
-        rarity = CreatureRarity.COMMON,
-        baseCatchRate = 0.65f,
-        minCp = 160,
-        maxCp = 510,
-        description = "Мягкий лесной дух с листочком-антенной на макушке.",
-      ),
-      CreatureSpecies(
-        id = "sparklynx",
-        dexNumber = 5,
-        name = "Спарклинкс",
-        element = ElementType.ELECTRIC,
-        rarity = CreatureRarity.RARE,
-        baseCatchRate = 0.44f,
-        minCp = 420,
-        maxCp = 940,
-        description = "Молниеносный рысёнок, оставляющий золотой статический след.",
-      ),
-      CreatureSpecies(
-        id = "cinderhorn",
-        dexNumber = 6,
-        name = "Синдерхорн",
-        element = ElementType.FIRE,
-        rarity = CreatureRarity.RARE,
-        baseCatchRate = 0.42f,
-        minCp = 460,
-        maxCp = 990,
-        description = "Закалённый в вулканах страж с кристальным рогом.",
-      ),
-      CreatureSpecies(
-        id = "tideowl",
-        dexNumber = 7,
-        name = "Тайдаул",
-        element = ElementType.WATER,
-        rarity = CreatureRarity.RARE,
-        baseCatchRate = 0.45f,
-        minCp = 410,
-        maxCp = 910,
-        description = "Ночная морская сова, предсказывающая приливы.",
-      ),
-      CreatureSpecies(
-        id = "florakitsune",
-        dexNumber = 8,
-        name = "Флоракицунэ",
-        element = ElementType.GRASS,
-        rarity = CreatureRarity.EPIC,
-        baseCatchRate = 0.32f,
-        minCp = 680,
-        maxCp = 1320,
-        description = "Древний дух сакуры, расцветающий в лунном свете.",
-      ),
-      CreatureSpecies(
-        id = "psylotus",
-        dexNumber = 9,
-        name = "Псилотус",
-        element = ElementType.PSYCHIC,
-        rarity = CreatureRarity.RARE,
-        baseCatchRate = 0.40f,
-        minCp = 480,
-        maxCp = 1040,
-        description = "Парит в невесомости, считывая настроение владельца Pixel.",
-      ),
-      CreatureSpecies(
-        id = "auracat",
-        dexNumber = 10,
-        name = "Ауракэт",
-        element = ElementType.PSYCHIC,
-        rarity = CreatureRarity.EPIC,
-        baseCatchRate = 0.30f,
-        minCp = 740,
-        maxCp = 1450,
-        description = "Телепатический кот с третьим сапфировым глазом.",
-      ),
-      CreatureSpecies(
-        id = "nebularay",
-        dexNumber = 11,
-        name = "Небуларей",
-        element = ElementType.COSMIC,
-        rarity = CreatureRarity.EPIC,
-        baseCatchRate = 0.28f,
-        minCp = 820,
-        maxCp = 1580,
-        description = "Звёздный скат, путешествующий сквозь северное сияние.",
-      ),
-      CreatureSpecies(
-        id = "astragon",
-        dexNumber = 12,
-        name = "Астрагон",
-        element = ElementType.COSMIC,
-        rarity = CreatureRarity.LEGENDARY,
-        baseCatchRate = 0.18f,
-        minCp = 1250,
-        maxCp = 2400,
-        description = "Легендарный хранитель галактических виджетов и ночного неба.",
-      ),
+      p(1, "Бульбазавр", "Bulbasaur", PokemonType.GRASS, CreatureRarity.UNCOMMON),
+      p(2, "Ивизавр", "Ivysaur", PokemonType.GRASS, CreatureRarity.RARE),
+      p(3, "Венузавр", "Venusaur", PokemonType.GRASS, CreatureRarity.RARE),
+      p(4, "Чармандер", "Charmander", PokemonType.FIRE, CreatureRarity.UNCOMMON),
+      p(5, "Чармелеон", "Charmeleon", PokemonType.FIRE, CreatureRarity.RARE),
+      p(6, "Чаризард", "Charizard", PokemonType.FIRE, CreatureRarity.RARE),
+      p(7, "Сквиртл", "Squirtle", PokemonType.WATER, CreatureRarity.UNCOMMON),
+      p(8, "Вартортл", "Wartortle", PokemonType.WATER, CreatureRarity.RARE),
+      p(9, "Бластойз", "Blastoise", PokemonType.WATER, CreatureRarity.RARE),
+      p(10, "Катерпи", "Caterpie", PokemonType.BUG),
+      p(11, "Метапод", "Metapod", PokemonType.BUG),
+      p(12, "Баттерфри", "Butterfree", PokemonType.BUG, CreatureRarity.UNCOMMON),
+      p(13, "Видл", "Weedle", PokemonType.BUG),
+      p(14, "Какуна", "Kakuna", PokemonType.BUG),
+      p(15, "Бидрилл", "Beedrill", PokemonType.BUG, CreatureRarity.UNCOMMON),
+      p(16, "Пиджи", "Pidgey", PokemonType.FLYING),
+      p(17, "Пиджеотто", "Pidgeotto", PokemonType.FLYING),
+      p(18, "Пиджеот", "Pidgeot", PokemonType.FLYING, CreatureRarity.UNCOMMON),
+      p(19, "Раттата", "Rattata", PokemonType.NORMAL),
+      p(20, "Ратикейт", "Raticate", PokemonType.NORMAL),
+      p(21, "Спироу", "Spearow", PokemonType.FLYING),
+      p(22, "Фироу", "Fearow", PokemonType.FLYING, CreatureRarity.UNCOMMON),
+      p(23, "Эканс", "Ekans", PokemonType.POISON),
+      p(24, "Арбок", "Arbok", PokemonType.POISON, CreatureRarity.UNCOMMON),
+      p(25, "Пикачу", "Pikachu", PokemonType.ELECTRIC, CreatureRarity.UNCOMMON),
+      p(26, "Райчу", "Raichu", PokemonType.ELECTRIC, CreatureRarity.RARE),
+      p(27, "Сэндшрю", "Sandshrew", PokemonType.GROUND),
+      p(28, "Сэндслэш", "Sandslash", PokemonType.GROUND, CreatureRarity.UNCOMMON),
+      p(29, "Нидоран♀", "Nidoran♀", PokemonType.POISON),
+      p(30, "Нидорина", "Nidorina", PokemonType.POISON),
+      p(31, "Нидоквин", "Nidoqueen", PokemonType.POISON, CreatureRarity.RARE),
+      p(32, "Нидоран♂", "Nidoran♂", PokemonType.POISON),
+      p(33, "Нидорино", "Nidorino", PokemonType.POISON),
+      p(34, "Нидокинг", "Nidoking", PokemonType.POISON, CreatureRarity.RARE),
+      p(35, "Клефейри", "Clefairy", PokemonType.FAIRY, CreatureRarity.UNCOMMON),
+      p(36, "Клефейбл", "Clefable", PokemonType.FAIRY, CreatureRarity.RARE),
+      p(37, "Вульпикс", "Vulpix", PokemonType.FIRE),
+      p(38, "Найнтейлс", "Ninetales", PokemonType.FIRE, CreatureRarity.RARE),
+      p(39, "Джигглипафф", "Jigglypuff", PokemonType.FAIRY, CreatureRarity.UNCOMMON),
+      p(40, "Вигглитафф", "Wigglytuff", PokemonType.FAIRY, CreatureRarity.RARE),
+      p(41, "Зубат", "Zubat", PokemonType.POISON),
+      p(42, "Голбат", "Golbat", PokemonType.POISON),
+      p(43, "Оддиш", "Oddish", PokemonType.GRASS),
+      p(44, "Глум", "Gloom", PokemonType.GRASS),
+      p(45, "Вайлплум", "Vileplume", PokemonType.GRASS, CreatureRarity.UNCOMMON),
+      p(46, "Парас", "Paras", PokemonType.BUG),
+      p(47, "Парасект", "Parasect", PokemonType.BUG),
+      p(48, "Венонат", "Venonat", PokemonType.BUG),
+      p(49, "Веномот", "Venomoth", PokemonType.BUG, CreatureRarity.UNCOMMON),
+      p(50, "Диглетт", "Diglett", PokemonType.GROUND),
+      p(51, "Дагтрио", "Dugtrio", PokemonType.GROUND, CreatureRarity.UNCOMMON),
+      p(52, "Мяут", "Meowth", PokemonType.NORMAL),
+      p(53, "Персиан", "Persian", PokemonType.NORMAL, CreatureRarity.UNCOMMON),
+      p(54, "Псидак", "Psyduck", PokemonType.WATER),
+      p(55, "Голдак", "Golduck", PokemonType.WATER, CreatureRarity.UNCOMMON),
+      p(56, "Манки", "Mankey", PokemonType.FIGHTING),
+      p(57, "Праймейп", "Primeape", PokemonType.FIGHTING, CreatureRarity.UNCOMMON),
+      p(58, "Гроулит", "Growlithe", PokemonType.FIRE),
+      p(59, "Арканайн", "Arcanine", PokemonType.FIRE, CreatureRarity.RARE),
+      p(60, "Поливаг", "Poliwag", PokemonType.WATER),
+      p(61, "Поливирл", "Poliwhirl", PokemonType.WATER),
+      p(62, "Поливрат", "Poliwrath", PokemonType.WATER, CreatureRarity.RARE),
+      p(63, "Абра", "Abra", PokemonType.PSYCHIC, CreatureRarity.UNCOMMON),
+      p(64, "Кадабра", "Kadabra", PokemonType.PSYCHIC, CreatureRarity.UNCOMMON),
+      p(65, "Алаказам", "Alakazam", PokemonType.PSYCHIC, CreatureRarity.RARE),
+      p(66, "Мачоп", "Machop", PokemonType.FIGHTING),
+      p(67, "Мачок", "Machoke", PokemonType.FIGHTING),
+      p(68, "Мачамп", "Machamp", PokemonType.FIGHTING, CreatureRarity.RARE),
+      p(69, "Беллспраут", "Bellsprout", PokemonType.GRASS),
+      p(70, "Випинбелл", "Weepinbell", PokemonType.GRASS),
+      p(71, "Виктрибелл", "Victreebel", PokemonType.GRASS, CreatureRarity.UNCOMMON),
+      p(72, "Тентакул", "Tentacool", PokemonType.WATER),
+      p(73, "Тентакруэль", "Tentacruel", PokemonType.WATER, CreatureRarity.UNCOMMON),
+      p(74, "Джеодуд", "Geodude", PokemonType.ROCK),
+      p(75, "Гравелер", "Graveler", PokemonType.ROCK),
+      p(76, "Голем", "Golem", PokemonType.ROCK, CreatureRarity.RARE),
+      p(77, "Понита", "Ponyta", PokemonType.FIRE),
+      p(78, "Рапидаш", "Rapidash", PokemonType.FIRE, CreatureRarity.UNCOMMON),
+      p(79, "Слоупок", "Slowpoke", PokemonType.WATER),
+      p(80, "Слоубро", "Slowbro", PokemonType.WATER, CreatureRarity.UNCOMMON),
+      p(81, "Магнемайт", "Magnemite", PokemonType.ELECTRIC),
+      p(82, "Магнетон", "Magneton", PokemonType.ELECTRIC, CreatureRarity.UNCOMMON),
+      p(83, "Фарфетчд", "Farfetch'd", PokemonType.FLYING, CreatureRarity.UNCOMMON),
+      p(84, "Додуо", "Doduo", PokemonType.NORMAL),
+      p(85, "Додрио", "Dodrio", PokemonType.NORMAL),
+      p(86, "Сил", "Seel", PokemonType.WATER),
+      p(87, "Дьюгонг", "Dewgong", PokemonType.ICE, CreatureRarity.UNCOMMON),
+      p(88, "Граймер", "Grimer", PokemonType.POISON),
+      p(89, "Мак", "Muk", PokemonType.POISON, CreatureRarity.UNCOMMON),
+      p(90, "Шеллдер", "Shellder", PokemonType.WATER),
+      p(91, "Клойстер", "Cloyster", PokemonType.ICE, CreatureRarity.UNCOMMON),
+      p(92, "Гастли", "Gastly", PokemonType.GHOST),
+      p(93, "Хантер", "Haunter", PokemonType.GHOST, CreatureRarity.UNCOMMON),
+      p(94, "Генгар", "Gengar", PokemonType.GHOST, CreatureRarity.RARE),
+      p(95, "Оникс", "Onix", PokemonType.ROCK, CreatureRarity.UNCOMMON),
+      p(96, "Дроузи", "Drowzee", PokemonType.PSYCHIC),
+      p(97, "Гипно", "Hypno", PokemonType.PSYCHIC, CreatureRarity.UNCOMMON),
+      p(98, "Крабби", "Krabby", PokemonType.WATER),
+      p(99, "Кинглер", "Kingler", PokemonType.WATER),
+      p(100, "Волторб", "Voltorb", PokemonType.ELECTRIC),
+      p(101, "Электрод", "Electrode", PokemonType.ELECTRIC, CreatureRarity.UNCOMMON),
+      p(102, "Экзегкьют", "Exeggcute", PokemonType.GRASS),
+      p(103, "Экзегкьютор", "Exeggutor", PokemonType.GRASS, CreatureRarity.UNCOMMON),
+      p(104, "Кьюбон", "Cubone", PokemonType.GROUND),
+      p(105, "Маровак", "Marowak", PokemonType.GROUND, CreatureRarity.UNCOMMON),
+      p(106, "Хитмонли", "Hitmonlee", PokemonType.FIGHTING, CreatureRarity.RARE),
+      p(107, "Хитмончан", "Hitmonchan", PokemonType.FIGHTING, CreatureRarity.RARE),
+      p(108, "Ликитунг", "Lickitung", PokemonType.NORMAL, CreatureRarity.UNCOMMON),
+      p(109, "Коффинг", "Koffing", PokemonType.POISON),
+      p(110, "Визинг", "Weezing", PokemonType.POISON, CreatureRarity.UNCOMMON),
+      p(111, "Райхорн", "Rhyhorn", PokemonType.GROUND),
+      p(112, "Райдон", "Rhydon", PokemonType.GROUND, CreatureRarity.UNCOMMON),
+      p(113, "Ченси", "Chansey", PokemonType.NORMAL, CreatureRarity.RARE),
+      p(114, "Тангела", "Tangela", PokemonType.GRASS, CreatureRarity.UNCOMMON),
+      p(115, "Кангасхан", "Kangaskhan", PokemonType.NORMAL, CreatureRarity.RARE),
+      p(116, "Хорси", "Horsea", PokemonType.WATER),
+      p(117, "Сидра", "Seadra", PokemonType.WATER, CreatureRarity.UNCOMMON),
+      p(118, "Голдин", "Goldeen", PokemonType.WATER),
+      p(119, "Сикинг", "Seaking", PokemonType.WATER),
+      p(120, "Старью", "Staryu", PokemonType.WATER),
+      p(121, "Старми", "Starmie", PokemonType.WATER, CreatureRarity.UNCOMMON),
+      p(122, "Мистер Майм", "Mr. Mime", PokemonType.PSYCHIC, CreatureRarity.RARE),
+      p(123, "Сайтер", "Scyther", PokemonType.BUG, CreatureRarity.RARE),
+      p(124, "Джинкс", "Jynx", PokemonType.ICE, CreatureRarity.UNCOMMON),
+      p(125, "Электабазз", "Electabuzz", PokemonType.ELECTRIC, CreatureRarity.RARE),
+      p(126, "Магмар", "Magmar", PokemonType.FIRE, CreatureRarity.RARE),
+      p(127, "Пинсир", "Pinsir", PokemonType.BUG, CreatureRarity.RARE),
+      p(128, "Таурос", "Tauros", PokemonType.NORMAL, CreatureRarity.UNCOMMON),
+      p(129, "Мэджикарп", "Magikarp", PokemonType.WATER),
+      p(130, "Гярадос", "Gyarados", PokemonType.WATER, CreatureRarity.RARE),
+      p(131, "Лапрас", "Lapras", PokemonType.ICE, CreatureRarity.RARE),
+      p(132, "Дитто", "Ditto", PokemonType.NORMAL, CreatureRarity.RARE),
+      p(133, "Иви", "Eevee", PokemonType.NORMAL, CreatureRarity.UNCOMMON),
+      p(134, "Вапореон", "Vaporeon", PokemonType.WATER, CreatureRarity.RARE),
+      p(135, "Джолтеон", "Jolteon", PokemonType.ELECTRIC, CreatureRarity.RARE),
+      p(136, "Флареон", "Flareon", PokemonType.FIRE, CreatureRarity.RARE),
+      p(137, "Поригон", "Porygon", PokemonType.NORMAL, CreatureRarity.RARE),
+      p(138, "Оманайт", "Omanyte", PokemonType.ROCK, CreatureRarity.UNCOMMON),
+      p(139, "Омастар", "Omastar", PokemonType.ROCK, CreatureRarity.RARE),
+      p(140, "Кабуто", "Kabuto", PokemonType.ROCK, CreatureRarity.UNCOMMON),
+      p(141, "Кабутопс", "Kabutops", PokemonType.ROCK, CreatureRarity.RARE),
+      p(142, "Аэродактиль", "Aerodactyl", PokemonType.ROCK, CreatureRarity.RARE),
+      p(143, "Снорлакс", "Snorlax", PokemonType.NORMAL, CreatureRarity.RARE),
+      p(144, "Артикуно", "Articuno", PokemonType.ICE, CreatureRarity.LEGENDARY),
+      p(145, "Запдос", "Zapdos", PokemonType.ELECTRIC, CreatureRarity.LEGENDARY),
+      p(146, "Молтрес", "Moltres", PokemonType.FIRE, CreatureRarity.LEGENDARY),
+      p(147, "Дратини", "Dratini", PokemonType.DRAGON, CreatureRarity.UNCOMMON),
+      p(148, "Драгонейр", "Dragonair", PokemonType.DRAGON, CreatureRarity.RARE),
+      p(149, "Драгонайт", "Dragonite", PokemonType.DRAGON, CreatureRarity.RARE),
+      p(150, "Мьюту", "Mewtwo", PokemonType.PSYCHIC, CreatureRarity.LEGENDARY),
+      p(151, "Мью", "Mew", PokemonType.PSYCHIC, CreatureRarity.LEGENDARY),
     )
 
-  private val byId = speciesList.associateBy { it.id }
+  private val byDex = gen1List.associateBy { it.dexNumber }
 
-  fun findById(id: String): CreatureSpecies = byId[id] ?: speciesList.first()
+  fun findByDex(dexNumber: Int): Gen1Pokemon = byDex[dexNumber] ?: byDex.getValue(25)
 
-  fun xpForNextLevel(level: Int): Int = 100 + (level - 1) * 65
+  fun xpForNextLevel(level: Int): Int = 100 + (level - 1) * 60
 
-  fun computeCatchChance(
-    species: CreatureSpecies,
-    ball: BallType,
-    berryApplied: Boolean,
-    trainerLevel: Int,
-  ): Float {
-    val berryMult = if (berryApplied) 1.30f else 1.0f
-    val trainerBonus = 1.0f + ((trainerLevel - 1).coerceAtMost(15) * 0.02f)
-    return (species.baseCatchRate * ball.multiplier * berryMult * trainerBonus).coerceIn(0.08f, 0.96f)
-  }
-
-  fun ballCount(state: PokeGameState, ball: BallType): Int =
-    when (ball) {
-      BallType.POKEBALL -> state.pokeballs
-      BallType.GREATBALL -> state.greatballs
-      BallType.ULTRABALL -> state.ultraballs
-    }
-
-  fun bestAvailableBall(state: PokeGameState): BallType {
-    if (ballCount(state, state.selectedBall) > 0) return state.selectedBall
-    return listOf(BallType.POKEBALL, BallType.GREATBALL, BallType.ULTRABALL)
-      .firstOrNull { ballCount(state, it) > 0 } ?: state.selectedBall
-  }
-
-  fun startWildEncounter(state: PokeGameState): PokeGameState {
+  fun spawnWildPokemon(state: PokeGameState, nowMillis: Long = System.currentTimeMillis()): PokeGameState {
     val roll = Random.nextFloat()
     val pool =
       when {
-        roll < 0.07f -> speciesList.filter { it.rarity == CreatureRarity.LEGENDARY }
-        roll < 0.25f -> speciesList.filter { it.rarity == CreatureRarity.EPIC }
-        roll < 0.56f -> speciesList.filter { it.rarity == CreatureRarity.RARE }
-        else -> speciesList.filter { it.rarity == CreatureRarity.COMMON }
+        roll < 0.04f -> gen1List.filter { it.rarity == CreatureRarity.LEGENDARY }
+        roll < 0.20f -> gen1List.filter { it.rarity == CreatureRarity.RARE }
+        roll < 0.50f -> gen1List.filter { it.rarity == CreatureRarity.UNCOMMON }
+        else -> gen1List.filter { it.rarity == CreatureRarity.COMMON }
       }
     val chosen = pool.random()
-    val cp = Random.nextInt(chosen.minCp, chosen.maxCp + 1)
     return state.copy(
-      selectedBall = bestAvailableBall(state),
-      status = EncounterStatus.WILD_APPEARED,
-      activeEncounter =
-        WildEncounter(
-          speciesId = chosen.id,
-          cp = cp,
-          berryApplied = false,
-          throwsAttempted = 0,
-          lastShakeCount = 0,
-          statusMessage = "Дикий ${chosen.name} (CP $cp)!",
-        ),
+      wildSpawnDexNumber = chosen.dexNumber,
+      wildSpawnedAtMillis = nowMillis,
+      justCaughtDexNumber = null,
     )
   }
 
-  fun applyBerry(state: PokeGameState): PokeGameState {
-    val enc = state.activeEncounter ?: return state
-    if (state.berries <= 0 || enc.berryApplied) return state
-    if (state.status != EncounterStatus.WILD_APPEARED && state.status != EncounterStatus.BROKE_FREE) {
-      return state
-    }
-    return state.copy(
-      berries = state.berries - 1,
-      activeEncounter =
-        enc.copy(
-          berryApplied = true,
-          statusMessage = "Ягода дана! Шанс поимки +30%",
-        ),
-    )
-  }
-
-  fun selectBall(state: PokeGameState, ball: BallType): PokeGameState {
-    return state.copy(selectedBall = ball)
-  }
-
-  fun cycleBall(state: PokeGameState): PokeGameState {
-    val order = BallType.entries
-    val nextIdx = (order.indexOf(state.selectedBall) + 1) % order.size
-    return state.copy(selectedBall = order[nextIdx])
-  }
-
-  fun throwBall(state: PokeGameState): PokeGameState {
-    val enc = state.activeEncounter ?: return state
-    if (state.status != EncounterStatus.WILD_APPEARED && state.status != EncounterStatus.BROKE_FREE) {
-      return state
-    }
-    val ball = state.selectedBall
-    val available = ballCount(state, ball)
-    if (available <= 0) {
-      return state.copy(
-        activeEncounter = enc.copy(statusMessage = "Нет ${ball.label}ов! Пополни припасы."),
-      )
-    }
-
-    val species = findById(enc.speciesId)
-    val chance = computeCatchChance(species, ball, enc.berryApplied, state.trainerLevel)
-    val caught = Random.nextFloat() <= chance
-
-    val afterBallConsume =
-      when (ball) {
-        BallType.POKEBALL -> state.copy(pokeballs = (state.pokeballs - 1).coerceAtLeast(0))
-        BallType.GREATBALL -> state.copy(greatballs = (state.greatballs - 1).coerceAtLeast(0))
-        BallType.ULTRABALL -> state.copy(ultraballs = (state.ultraballs - 1).coerceAtLeast(0))
-      }
-
-    return if (caught) {
-      val prevEntry = afterBallConsume.caughtEntries[species.id]
-      val newEntry =
-        if (prevEntry == null) {
-          CaughtEntry(speciesId = species.id, caughtCount = 1, bestCp = enc.cp, friendshipLevel = 1)
-        } else {
-          prevEntry.copy(
-            caughtCount = prevEntry.caughtCount + 1,
-            bestCp = maxOf(prevEntry.bestCp, enc.cp),
-            friendshipLevel = (prevEntry.friendshipLevel + 1).coerceAtMost(10),
-          )
-        }
-
-      val xpGain = species.rarity.xpReward + (if (prevEntry == null) 50 else 0)
-      var newLevel = afterBallConsume.trainerLevel
-      var newXp = afterBallConsume.trainerXp + xpGain
-      var bonusPoke = 0
-      var bonusGreat = 0
-      var bonusUltra = 0
-      var bonusBerry = 0
-
-      while (newXp >= xpForNextLevel(newLevel)) {
-        newXp -= xpForNextLevel(newLevel)
-        newLevel += 1
-        bonusPoke += 5
-        bonusGreat += 2
-        bonusUltra += 1
-        bonusBerry += 2
-      }
-
-      val dustGain = (species.rarity.stars * 75) + (enc.cp / 20f).roundToInt()
-      val nextSelectedBall = bestAvailableBall(afterBallConsume)
-
-      afterBallConsume.copy(
-        trainerLevel = newLevel,
-        trainerXp = newXp,
-        stardust = afterBallConsume.stardust + dustGain,
-        pokeballs = afterBallConsume.pokeballs + bonusPoke + 1,
-        greatballs = afterBallConsume.greatballs + bonusGreat,
-        ultraballs = afterBallConsume.ultraballs + bonusUltra,
-        berries = afterBallConsume.berries + bonusBerry,
-        selectedBall = nextSelectedBall,
-        catchStreak = afterBallConsume.catchStreak + 1,
-        totalCaught = afterBallConsume.totalCaught + 1,
-        status = EncounterStatus.CAUGHT,
-        caughtEntries = afterBallConsume.caughtEntries + (species.id to newEntry),
-        activeEncounter =
-          enc.copy(
-            throwsAttempted = enc.throwsAttempted + 1,
-            lastShakeCount = 3,
-            statusMessage = "Пойман ${species.name}! +$xpGain XP",
-          ),
-      )
+  /**
+   * Automatically spawns a wild Pokemon when enough idle time has elapsed since the last spawn/catch.
+   */
+  fun maybeAutoSpawn(state: PokeGameState, nowMillis: Long = System.currentTimeMillis()): PokeGameState {
+    if (state.wildSpawnDexNumber != null || state.justCaughtDexNumber != null) return state
+    val elapsedMs = nowMillis - state.wildSpawnedAtMillis
+    val cooldownMs = 15L * 60L * 1000L // 15 minutes
+    return if (state.wildSpawnedAtMillis == 0L || elapsedMs >= cooldownMs) {
+      spawnWildPokemon(state, nowMillis)
     } else {
-      val nextThrows = enc.throwsAttempted + 1
-      val shakes = Random.nextInt(1, 3)
-      val fleeChance =
-        when {
-          nextThrows >= 3 -> 0.65f
-          nextThrows == 2 -> 0.30f
-          else -> 0.12f
-        } * (if (enc.berryApplied) 0.55f else 1.0f)
-
-      val fled = Random.nextFloat() < fleeChance
-      if (fled) {
-        afterBallConsume.copy(
-          catchStreak = 0,
-          status = EncounterStatus.FLED,
-          activeEncounter =
-            enc.copy(
-              throwsAttempted = nextThrows,
-              lastShakeCount = shakes,
-              statusMessage = "${species.name} сбежал после $shakes кач.",
-            ),
-        )
-      } else {
-        afterBallConsume.copy(
-          selectedBall = bestAvailableBall(afterBallConsume),
-          status = EncounterStatus.BROKE_FREE,
-          activeEncounter =
-            enc.copy(
-              throwsAttempted = nextThrows,
-              berryApplied = false,
-              lastShakeCount = shakes,
-              statusMessage = "Вырвался на $shakes-м качке!",
-            ),
-        )
-      }
+      state
     }
   }
 
-  fun returnToScreensaver(state: PokeGameState): PokeGameState {
-    return state.copy(status = EncounterStatus.SCREENSAVER, activeEncounter = null)
-  }
+  /**
+   * 1-tap catch directly from the widget!
+   */
+  fun catchWildPokemon(state: PokeGameState, nowMillis: Long = System.currentTimeMillis()): PokeGameState {
+    val wildDex = state.wildSpawnDexNumber ?: return state
+    val pokemon = findByDex(wildDex)
+    val prev = state.caughtEntries[wildDex]
+    val newEntry =
+      if (prev == null) {
+        CaughtPokemonEntry(dexNumber = wildDex, caughtCount = 1, firstCaughtAtMillis = nowMillis)
+      } else {
+        prev.copy(caughtCount = prev.caughtCount + 1)
+      }
 
-  fun setScreensaverCreature(state: PokeGameState, speciesId: String): PokeGameState {
-    if (!state.caughtEntries.containsKey(speciesId)) return state
+    val xpGain = pokemon.rarity.xpReward + (if (prev == null) 40 else 0)
+    var level = state.trainerLevel
+    var xp = state.trainerXp + xpGain
+    while (xp >= xpForNextLevel(level)) {
+      xp -= xpForNextLevel(level)
+      level += 1
+    }
+
     return state.copy(
-      screensaverSpeciesId = speciesId,
-      status = EncounterStatus.SCREENSAVER,
-      activeEncounter = null,
+      trainerLevel = level,
+      trainerXp = xp,
+      totalCaught = state.totalCaught + 1,
+      wildSpawnDexNumber = null,
+      wildSpawnedAtMillis = nowMillis,
+      justCaughtDexNumber = wildDex,
+      caughtEntries = state.caughtEntries + (wildDex to newEntry),
     )
   }
 
-  fun claimSupplyDrop(state: PokeGameState, nowMillis: Long = System.currentTimeMillis()): PokeGameState {
+  fun acknowledgeCaught(state: PokeGameState): PokeGameState {
+    return state.copy(justCaughtDexNumber = null)
+  }
+
+  fun setScreensaverPokemon(state: PokeGameState, dexNumber: Int): PokeGameState {
+    if (!state.caughtEntries.containsKey(dexNumber)) return state
     return state.copy(
-      pokeballs = (state.pokeballs + 6).coerceAtMost(50),
-      greatballs = (state.greatballs + 2).coerceAtMost(25),
-      ultraballs = (state.ultraballs + 1).coerceAtMost(15),
-      berries = (state.berries + 3).coerceAtMost(25),
-      lastSupplyClaimMillis = nowMillis,
+      screensaverDexNumber = dexNumber,
+      justCaughtDexNumber = null,
+      wildSpawnDexNumber = null,
     )
   }
 }

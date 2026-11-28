@@ -6,27 +6,23 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import com.example.R
-import com.example.data.model.BallType
-import com.example.data.model.CreatureSpecies
-import com.example.data.model.ElementType
+import com.example.data.model.Gen1Pokemon
 import com.example.data.model.HabitatTheme
 import com.example.data.model.PhotoEntry
 import com.example.data.model.PhotoSourceType
 import java.io.File
 import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 
 object WidgetBitmapHelper {
 
   fun calculateWidgetMemoryCapBytes(context: Context): Long {
     val dm = context.resources.displayMetrics
-    // Android AppWidget RemoteViews transaction memory cap is 6 * screenW * screenH * 1.5 conservatively
     return (dm.widthPixels.toLong() * dm.heightPixels.toLong() * 6L) / 2L
   }
 
@@ -135,123 +131,110 @@ object WidgetBitmapHelper {
   }
 
   /**
-   * Renders a crisp Material You progress ring bitmap for Battery or Steps widgets.
+   * Nothing OS signature segmented dot-matrix ring gauge for Battery and Health Connect widgets.
    */
-  fun renderProgressRingBitmap(
+  fun renderDotMatrixRingBitmap(
     sizePx: Int = 144,
     progress: Float,
-    trackColor: Int,
-    progressColor: Int,
+    inactiveDotColor: Int = 0xFF2D2F36.toInt(),
+    activeDotColor: Int = 0xFFF3F3F1.toInt(),
+    headDotColor: Int = 0xFFD71921.toInt(),
     centerText: String,
-    textColor: Int,
-    strokeRatio: Float = 0.14f,
+    textColor: Int = 0xFFF3F3F1.toInt(),
   ): Bitmap {
-    val safeSize = sizePx.coerceIn(64, 240)
-    val bmp = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
+    val s = sizePx.coerceIn(72, 240)
+    val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
-    val stroke = safeSize * strokeRatio
-    val pad = stroke * 0.75f
-    val rect = RectF(pad, pad, safeSize - pad, safeSize - pad)
+    val cx = s / 2f
+    val cy = s / 2f
+    val radius = s * 0.40f
+    val dotCount = 24
+    val dotR = s * 0.042f
+    val activeDots = (progress.coerceIn(0f, 1f) * dotCount).toInt()
 
-    val trackPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = stroke
-        color = trackColor
-        strokeCap = Paint.Cap.ROUND
-      }
-    canvas.drawArc(rect, 0f, 360f, false, trackPaint)
-
-    val arcPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = stroke
-        color = progressColor
-        strokeCap = Paint.Cap.ROUND
-      }
-    val sweep = (progress.coerceIn(0f, 1f) * 360f)
-    canvas.drawArc(rect, -90f, sweep, false, arcPaint)
+    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    for (i in 0 until dotCount) {
+      val angleRad = Math.toRadians((-90.0 + (360.0 / dotCount) * i))
+      val dx = cx + (cos(angleRad) * radius).toFloat()
+      val dy = cy + (sin(angleRad) * radius).toFloat()
+      dotPaint.color =
+        when {
+          activeDots > 0 && i == activeDots - 1 -> headDotColor
+          i < activeDots -> activeDotColor
+          else -> inactiveDotColor
+        }
+      canvas.drawCircle(dx, dy, dotR, dotPaint)
+    }
 
     val textPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = textColor
         textAlign = Paint.Align.CENTER
-        textSize = safeSize * 0.24f
+        textSize = s * 0.22f
         isFakeBoldText = true
       }
-    val yPos = safeSize / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
-    canvas.drawText(centerText, safeSize / 2f, yPos, textPaint)
+    val yPos = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+    canvas.drawText(centerText, cx, yPos, textPaint)
     return bmp
   }
 
   /**
-   * Renders a rich stylized Pokeball / Greatball / Ultraball bitmap.
+   * Nothing OS signature 10x10 dot-matrix progress grid (for Day/Year/Goal Progress widget).
    */
-  fun renderPokeballBitmap(ballType: BallType, sizePx: Int = 96): Bitmap {
-    val s = sizePx.coerceIn(48, 180)
-    val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+  fun renderDotMatrixGridBitmap(
+    widthPx: Int = 220,
+    heightPx: Int = 140,
+    percent: Float,
+  ): Bitmap {
+    val w = widthPx.coerceIn(100, 340)
+    val h = heightPx.coerceIn(72, 220)
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
-    val cx = s / 2f
-    val cy = s / 2f
-    val r = s * 0.43f
+    val cols = 12
+    val rows = 6
+    val totalDots = cols * rows
+    val filledCount = ((percent.coerceIn(0f, 1f)) * totalDots).toInt()
 
-    val topColor =
-      when (ballType) {
-        BallType.POKEBALL -> 0xFFEF5350.toInt()
-        BallType.GREATBALL -> 0xFF2979FF.toInt()
-        BallType.ULTRABALL -> 0xFF263238.toInt()
+    val padX = w * 0.06f
+    val padY = h * 0.10f
+    val cellW = (w - 2 * padX) / cols
+    val cellH = (h - 2 * padY) / rows
+    val dotR = (minOf(cellW, cellH) * 0.30f).coerceAtLeast(2.5f)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    var idx = 0
+    for (r in 0 until rows) {
+      for (c in 0 until cols) {
+        val cx = padX + c * cellW + cellW / 2f
+        val cy = padY + r * cellH + cellH / 2f
+        paint.color =
+          when {
+            idx == filledCount && filledCount < totalDots -> 0xFFD71921.toInt()
+            idx < filledCount -> 0xFFF3F3F1.toInt()
+            else -> 0xFF2B2D33.toInt()
+          }
+        canvas.drawCircle(cx, cy, dotR, paint)
+        idx++
       }
-
-    val topPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = topColor }
-    val bottomPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF5F7FA.toInt() }
-    val oval = RectF(cx - r, cy - r, cx + r, cy + r)
-    canvas.drawArc(oval, 180f, 180f, true, topPaint)
-    canvas.drawArc(oval, 0f, 180f, true, bottomPaint)
-
-    if (ballType == BallType.GREATBALL) {
-      val stripePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF5252.toInt() }
-      canvas.drawCircle(cx - r * 0.46f, cy - r * 0.45f, r * 0.18f, stripePaint)
-      canvas.drawCircle(cx + r * 0.46f, cy - r * 0.45f, r * 0.18f, stripePaint)
-    } else if (ballType == BallType.ULTRABALL) {
-      val goldPaint =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-          color = 0xFFFFCA28.toInt()
-          style = Paint.Style.STROKE
-          strokeWidth = r * 0.18f
-        }
-      canvas.drawArc(RectF(cx - r * 0.6f, cy - r * 0.8f, cx + r * 0.6f, cy + r * 0.1f), 205f, 130f, false, goldPaint)
     }
-
-    val bandPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF1A1F24.toInt()
-        style = Paint.Style.STROKE
-        strokeWidth = s * 0.08f
-      }
-    canvas.drawCircle(cx, cy, r, bandPaint.apply { strokeWidth = s * 0.06f })
-    canvas.drawLine(cx - r, cy, cx + r, cy, bandPaint.apply { strokeWidth = s * 0.09f })
-
-    val buttonOuter = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1A1F24.toInt() }
-    val buttonInner = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
-    canvas.drawCircle(cx, cy, r * 0.30f, buttonOuter)
-    canvas.drawCircle(cx, cy, r * 0.18f, buttonInner)
     return bmp
   }
 
   /**
-   * Renders a charming Material You stylized creature sprite inside a Habitat Scene or Transparent Badge.
+   * Renders a Nothing OS habitat scene containing either the real cached PokeAPI sprite
+   * or a crisp pixel-dot fallback sprite if offline.
    */
-  fun renderCreatureArtwork(
-    species: CreatureSpecies,
+  fun renderPokemonSceneBitmap(
+    pokemon: Gen1Pokemon,
+    spriteBitmap: Bitmap?,
     habitat: HabitatTheme?,
-    sizePx: Int = 240,
-    isWildEncounter: Boolean = false,
+    sizePx: Int = 220,
+    isWild: Boolean = false,
   ): Bitmap {
     val s = sizePx.coerceIn(96, 360)
     val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
 
-    // 1. Optional habitat backdrop for Screensaver / Encounter stage
     if (habitat != null) {
       val bgPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -268,186 +251,68 @@ object WidgetBitmapHelper {
         }
       canvas.drawRoundRect(RectF(0f, 0f, s.toFloat(), s.toFloat()), s * 0.16f, s * 0.16f, bgPaint)
 
-      // Subtle stars / ambient bokeh circles
-      val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x26FFFFFF }
-      canvas.drawCircle(s * 0.20f, s * 0.22f, s * 0.04f, glowPaint)
-      canvas.drawCircle(s * 0.80f, s * 0.18f, s * 0.025f, glowPaint)
-      canvas.drawCircle(s * 0.75f, s * 0.34f, s * 0.018f, glowPaint)
-
-      // Cozy horizon hill
-      val hillPaint =
+      // Subtle Nothing dot-matrix backdrop grid
+      val gridDotPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-          color =
-            if (isWildEncounter) 0x33FFFFFF else 0x22A8F2CD
+          color = if (habitat == HabitatTheme.NOTHING_PAPER) 0x22111214 else 0x1EFFFFFF
         }
-      canvas.drawOval(RectF(-s * 0.1f, s * 0.70f, s * 1.1f, s * 1.15f), hillPaint)
-    }
-
-    val cx = s * 0.5f
-    val cy = s * 0.56f
-    val bodyR = s * 0.25f
-
-    // 2. Elemental aura behind creature
-    val elementRgb = species.element.colorHex.toInt()
-    val auraPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = (elementRgb and 0x00FFFFFF) or 0x38000000
-      }
-    canvas.drawCircle(cx, cy, bodyR * 1.38f, auraPaint)
-
-    // Ground shadow
-    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x3A000000 }
-    canvas.drawOval(RectF(cx - bodyR * 0.8f, cy + bodyR * 0.85f, cx + bodyR * 0.8f, cy + bodyR * 1.05f), shadowPaint)
-
-    val primaryColor =
-      when (species.element) {
-        ElementType.ELECTRIC -> 0xFFFFD54F.toInt()
-        ElementType.FIRE -> 0xFFFF7043.toInt()
-        ElementType.WATER -> 0xFF4FC3F7.toInt()
-        ElementType.GRASS -> 0xFF81C784.toInt()
-        ElementType.PSYCHIC -> 0xFFCE93D8.toInt()
-        ElementType.COSMIC -> 0xFF7986CB.toInt()
-      }
-    val secondaryColor =
-      when (species.element) {
-        ElementType.ELECTRIC -> 0xFFFFF8E1.toInt()
-        ElementType.FIRE -> 0xFFFFE082.toInt()
-        ElementType.WATER -> 0xFFE1F5FE.toInt()
-        ElementType.GRASS -> 0xFFE8F5E9.toInt()
-        ElementType.PSYCHIC -> 0xFFF3E5F5.toInt()
-        ElementType.COSMIC -> 0xFF283593.toInt()
-      }
-
-    val primaryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = primaryColor }
-    val secondaryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = secondaryColor }
-    val outlinePaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF15191E.toInt()
-        style = Paint.Style.STROKE
-        strokeWidth = s * 0.022f
-        strokeJoin = Paint.Join.ROUND
-      }
-
-    // 3. Species-specific ears / wings / tail silhouettes
-    when (species.dexNumber % 4) {
-      1 -> {
-        // Pointed electric / fox ears
-        val leftEar =
-          Path().apply {
-            moveTo(cx - bodyR * 0.72f, cy - bodyR * 0.45f)
-            lineTo(cx - bodyR * 1.05f, cy - bodyR * 1.40f)
-            lineTo(cx - bodyR * 0.25f, cy - bodyR * 0.85f)
-            close()
-          }
-        val rightEar =
-          Path().apply {
-            moveTo(cx + bodyR * 0.72f, cy - bodyR * 0.45f)
-            lineTo(cx + bodyR * 1.05f, cy - bodyR * 1.40f)
-            lineTo(cx + bodyR * 0.25f, cy - bodyR * 0.85f)
-            close()
-          }
-        canvas.drawPath(leftEar, primaryPaint)
-        canvas.drawPath(rightEar, primaryPaint)
-        canvas.drawPath(leftEar, outlinePaint)
-        canvas.drawPath(rightEar, outlinePaint)
-      }
-      2 -> {
-        // Flame / crystal crest + fluffy tail
-        val crest =
-          Path().apply {
-            moveTo(cx - bodyR * 0.35f, cy - bodyR * 0.82f)
-            lineTo(cx, cy - bodyR * 1.48f)
-            lineTo(cx + bodyR * 0.35f, cy - bodyR * 0.82f)
-            close()
-          }
-        canvas.drawCircle(cx + bodyR * 0.92f, cy + bodyR * 0.25f, bodyR * 0.42f, secondaryPaint)
-        canvas.drawPath(crest, secondaryPaint)
-        canvas.drawPath(crest, outlinePaint)
-      }
-      3 -> {
-        // Aquatic / Owl rounded fins or wings
-        val leftWing =
-          RectF(cx - bodyR * 1.38f, cy - bodyR * 0.45f, cx - bodyR * 0.55f, cy + bodyR * 0.45f)
-        val rightWing =
-          RectF(cx + bodyR * 0.55f, cy - bodyR * 0.45f, cx + bodyR * 1.38f, cy + bodyR * 0.45f)
-        canvas.drawOval(leftWing, secondaryPaint)
-        canvas.drawOval(rightWing, secondaryPaint)
-        canvas.drawOval(leftWing, outlinePaint)
-        canvas.drawOval(rightWing, outlinePaint)
-      }
-      else -> {
-        // Sprout leaf / Cosmic halo horns
-        val stemPaint =
-          Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF2E7D32.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = s * 0.028f
-            strokeCap = Paint.Cap.ROUND
-          }
-        canvas.drawLine(cx, cy - bodyR * 0.95f, cx + bodyR * 0.12f, cy - bodyR * 1.38f, stemPaint)
-        val leafRect = RectF(cx + bodyR * 0.06f, cy - bodyR * 1.56f, cx + bodyR * 0.72f, cy - bodyR * 1.15f)
-        canvas.drawOval(leafRect, secondaryPaint)
-        canvas.drawOval(leafRect, outlinePaint)
+      val step = s / 10f
+      var y = step
+      while (y < s - step * 0.5f) {
+        var x = step
+        while (x < s - step * 0.5f) {
+          canvas.drawCircle(x, y, s * 0.008f, gridDotPaint)
+          x += step
+        }
+        y += step
       }
     }
 
-    // 4. Main expressive rounded body
-    val bodyOval = RectF(cx - bodyR, cy - bodyR * 0.92f, cx + bodyR, cy + bodyR * 0.92f)
-    canvas.drawOval(bodyOval, primaryPaint)
-    canvas.drawOval(bodyOval, outlinePaint)
-
-    // Belly patch
-    val bellyOval = RectF(cx - bodyR * 0.56f, cy + bodyR * 0.04f, cx + bodyR * 0.56f, cy + bodyR * 0.78f)
-    canvas.drawOval(bellyOval, secondaryPaint)
-
-    // Rosy / Elemental cheeks
-    val cheekPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = elementRgb }
-    canvas.drawCircle(cx - bodyR * 0.55f, cy + bodyR * 0.05f, bodyR * 0.16f, cheekPaint)
-    canvas.drawCircle(cx + bodyR * 0.55f, cy + bodyR * 0.05f, bodyR * 0.16f, cheekPaint)
-
-    // 5. Big lively eyes with specular highlight
-    val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF14181F.toInt() }
-    val shinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
-    val eyeOffsetX = bodyR * 0.36f
-    val eyeY = cy - bodyR * 0.18f
-    val eyeR = bodyR * 0.17f
-    canvas.drawCircle(cx - eyeOffsetX, eyeY, eyeR, eyePaint)
-    canvas.drawCircle(cx + eyeOffsetX, eyeY, eyeR, eyePaint)
-    canvas.drawCircle(cx - eyeOffsetX - eyeR * 0.25f, eyeY - eyeR * 0.28f, eyeR * 0.36f, shinePaint)
-    canvas.drawCircle(cx + eyeOffsetX - eyeR * 0.25f, eyeY - eyeR * 0.28f, eyeR * 0.36f, shinePaint)
-
-    // Forehead gem for Psychic / Cosmic / Legendary
-    if (species.element == ElementType.PSYCHIC || species.element == ElementType.COSMIC) {
-      val gemPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF00E5FF.toInt() }
-      canvas.drawCircle(cx, cy - bodyR * 0.55f, bodyR * 0.12f, gemPaint)
-      canvas.drawCircle(cx, cy - bodyR * 0.55f, bodyR * 0.12f, outlinePaint)
-    }
-
-    // Friendly smile
-    val smilePaint =
+    // Subtle platform ring
+    val ringPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF14181F.toInt()
+        color = if (isWild) 0x55D71921 else 0x33FFFFFF
         style = Paint.Style.STROKE
         strokeWidth = s * 0.02f
-        strokeCap = Paint.Cap.ROUND
       }
-    canvas.drawArc(
-      RectF(cx - bodyR * 0.18f, cy - bodyR * 0.10f, cx + bodyR * 0.18f, cy + bodyR * 0.12f),
-      15f,
-      150f,
-      false,
-      smilePaint,
-    )
+    canvas.drawOval(RectF(s * 0.22f, s * 0.72f, s * 0.78f, s * 0.86f), ringPaint)
 
-    // Rarity stars sparkle for Epic/Legendary
-    if (species.rarity.stars >= 3) {
-      val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFD54F.toInt() }
-      for (i in 0 until min(4, species.rarity.stars)) {
-        val angle = (i * 1.3f) - 0.6f
-        val sx = cx + cos(angle) * bodyR * 1.18f
-        val sy = cy - bodyR * 0.55f + sin(angle) * bodyR * 0.6f
-        canvas.drawCircle(sx, sy, s * 0.02f, starPaint)
+    if (spriteBitmap != null) {
+      // Nearest-neighbor crisp pixel art scaling!
+      val pixelPaint = Paint().apply { isFilterBitmap = false }
+      val margin = (s * 0.08f).toInt()
+      val dest = Rect(margin, margin, s - margin, s - margin)
+      canvas.drawBitmap(spriteBitmap, null, dest, pixelPaint)
+    } else {
+      // Deterministic crisp 8x8 pixel-art emblem fallback when sprite isn't downloaded yet
+      val typeRgb = pokemon.type.colorHex.toInt()
+      val pxPaint = Paint().apply { color = typeRgb }
+      val darkPaint = Paint().apply { color = 0xFF111214.toInt() }
+      val cell = s * 0.065f
+      val startX = s * 0.24f
+      val startY = s * 0.22f
+      val seed = pokemon.dexNumber * 73 + 17
+      for (row in 0 until 8) {
+        for (col in 0 until 4) {
+          val filled = ((seed shr ((row * 4 + col) % 24)) and 1) == 1 || (row in 2..5 && col in 1..3)
+          if (filled) {
+            val l = startX + col * cell
+            val r = startX + (7 - col) * cell
+            val t = startY + row * cell
+            canvas.drawRect(l, t, l + cell - 1f, t + cell - 1f, pxPaint)
+            canvas.drawRect(r, t, r + cell - 1f, t + cell - 1f, pxPaint)
+          }
+        }
       }
+      // Pixel eyes
+      canvas.drawRect(startX + 2 * cell, startY + 3 * cell, startX + 3 * cell, startY + 4 * cell, darkPaint)
+      canvas.drawRect(startX + 5 * cell, startY + 3 * cell, startX + 6 * cell, startY + 4 * cell, darkPaint)
+    }
+
+    // Wild indicator crimson pulse dot in corner
+    if (isWild) {
+      val redDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD71921.toInt() }
+      canvas.drawCircle(s * 0.85f, s * 0.15f, s * 0.06f, redDot)
     }
 
     return bmp

@@ -10,7 +10,7 @@ data class SpotifyPlaylistItem(
   val spotifyUri: String,
   val webUrl: String,
   val coverLocalPath: String? = null,
-  val accentHex: Long = 0xFF1DB954L,
+  val accentHex: Long = 0xFFD71921L,
   val isPinned: Boolean = true,
 )
 
@@ -24,8 +24,10 @@ data class MediaPlaybackState(
   val positionMs: Long = 0L,
   val durationMs: Long = 0L,
   val artLocalPath: String? = null,
+  val artSignature: String = "",
   val hasNotificationAccess: Boolean = false,
   val activePlaylistId: String? = null,
+  val revision: Long = 0L,
   val updatedAtMillis: Long = System.currentTimeMillis(),
 )
 

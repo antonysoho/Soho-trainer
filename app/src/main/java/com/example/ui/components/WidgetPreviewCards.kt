@@ -1,8 +1,10 @@
 package com.example.ui.components
 
+import android.graphics.Bitmap
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,59 +29,83 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CatchingPokemon
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Watch
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.BatterySuiteState
 import com.example.data.model.DeviceCategory
-import com.example.data.model.EncounterStatus
 import com.example.data.model.FrameStyle
 import com.example.data.model.HealthConnectionStatus
 import com.example.data.model.HealthMetricsState
 import com.example.data.model.MediaSuiteState
+import com.example.data.model.NothingClockState
+import com.example.data.model.NothingNotesState
+import com.example.data.model.NothingProgressState
+import com.example.data.model.NothingQuickActionType
+import com.example.data.model.NothingQuickPanelState
 import com.example.data.model.PhotoFrameState
 import com.example.data.model.PhotoSourceType
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokeGameState
+import com.example.services.PokemonSpriteService
 import com.example.services.WidgetBitmapHelper
 import com.example.ui.WidgetSizePreview
 import com.example.ui.theme.BatteryCritical
 import com.example.ui.theme.BatteryHealthy
 import com.example.ui.theme.BatteryMedium
-import com.example.ui.theme.FitbitTeal
-import com.example.ui.theme.SpotifyGreen
+import com.example.ui.theme.DotMatrixFontFamily
+import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.NothingAsh
+import com.example.ui.theme.NothingBlack
+import com.example.ui.theme.NothingCard
+import com.example.ui.theme.NothingCardElevated
+import com.example.ui.theme.NothingChalk
+import com.example.ui.theme.NothingCharcoal
+import com.example.ui.theme.NothingHairline
+import com.example.ui.theme.NothingRed
+import com.example.widgets.NothingProgressWidget
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private val WidgetBgDark = Color(0xFF0E0F11)
+private val WidgetSurfaceDark = Color(0xFF191A1D)
 
 @Composable
 fun WidgetShowcaseFrame(
@@ -92,9 +118,9 @@ fun WidgetShowcaseFrame(
   content: @Composable () -> Unit,
 ) {
   Surface(
-    shape = RoundedCornerShape(28.dp),
+    shape = RoundedCornerShape(26.dp),
     color = MaterialTheme.colorScheme.surfaceContainer,
-    tonalElevation = 2.dp,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     modifier = Modifier.fillMaxWidth(),
   ) {
     Column(modifier = Modifier.padding(16.dp)) {
@@ -102,6 +128,8 @@ fun WidgetShowcaseFrame(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        Box(modifier = Modifier.size(8.dp).background(NothingRed, CircleShape))
+        Spacer(modifier = Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = title,
@@ -114,14 +142,16 @@ fun WidgetShowcaseFrame(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        FilledTonalButton(
+        OutlinedButton(
           onClick = onPinClick,
           modifier = Modifier.testTag(pinTag),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
           Icon(
             imageVector = Icons.Rounded.AddToHomeScreen,
             contentDescription = "Добавить на экран",
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(16.dp),
+            tint = NothingRed,
           )
           Spacer(modifier = Modifier.width(6.dp))
           Text("На экран")
@@ -130,40 +160,33 @@ fun WidgetShowcaseFrame(
 
       Spacer(modifier = Modifier.height(12.dp))
 
-      // Pixel Wallpaper Backdrop simulating Pixel 11 Pro XL Launcher Grid
       val stageWidthFraction =
         when (previewSize) {
-          WidgetSizePreview.COMPACT -> 0.56f
+          WidgetSizePreview.TINY_1X1 -> 0.34f
+          WidgetSizePreview.COMPACT -> 0.58f
           WidgetSizePreview.WIDE, WidgetSizePreview.EXPANDED -> 1f
         }
       val stageHeight =
         when (previewSize) {
+          WidgetSizePreview.TINY_1X1 -> 104.dp
           WidgetSizePreview.COMPACT -> 158.dp
           WidgetSizePreview.WIDE -> 132.dp
-          WidgetSizePreview.EXPANDED -> 236.dp
+          WidgetSizePreview.EXPANDED -> 230.dp
         }
 
       Box(
         modifier =
           Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-              Brush.linearGradient(
-                listOf(
-                  MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                  MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                )
-              )
-            )
+            .clip(RoundedCornerShape(22.dp))
+            .background(NothingBlack)
             .padding(12.dp),
         contentAlignment = Alignment.Center,
       ) {
         Surface(
-          shape = RoundedCornerShape(26.dp),
-          color = MaterialTheme.colorScheme.surface,
-          tonalElevation = 6.dp,
-          shadowElevation = 4.dp,
+          shape = RoundedCornerShape(22.dp),
+          color = WidgetBgDark,
+          border = BorderStroke(1.dp, NothingHairline),
           modifier =
             Modifier
               .fillMaxWidth(stageWidthFraction)
@@ -186,17 +209,18 @@ fun PhotoFrameWidgetPreview(
 ) {
   val active = state.photos.getOrNull(state.currentIndex.coerceIn(0, (state.photos.size - 1).coerceAtLeast(0)))
   val isPolaroid = state.frameStyle == FrameStyle.POLAROID
+  val isTiny = previewSize == WidgetSizePreview.TINY_1X1
 
   Box(
     modifier =
       Modifier
         .fillMaxSize()
-        .background(if (isPolaroid) Color(0xFFF5F3EC) else MaterialTheme.colorScheme.surface)
+        .background(if (isPolaroid) Color(0xFFEAE8E1) else WidgetBgDark)
         .padding(
-          start = if (isPolaroid) 8.dp else 0.dp,
-          top = if (isPolaroid) 8.dp else 0.dp,
-          end = if (isPolaroid) 8.dp else 0.dp,
-          bottom = if (isPolaroid && previewSize != WidgetSizePreview.WIDE) 28.dp else if (isPolaroid) 8.dp else 0.dp,
+          start = if (isPolaroid) 6.dp else 0.dp,
+          top = if (isPolaroid) 6.dp else 0.dp,
+          end = if (isPolaroid) 6.dp else 0.dp,
+          bottom = if (isPolaroid && !isTiny && previewSize != WidgetSizePreview.WIDE) 22.dp else if (isPolaroid) 6.dp else 0.dp,
         ),
   ) {
     if (active != null) {
@@ -212,7 +236,7 @@ fun PhotoFrameWidgetPreview(
             painter = painterResource(id = resId),
             contentDescription = active.title,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)),
+            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)),
           )
         }
         else -> {
@@ -220,72 +244,72 @@ fun PhotoFrameWidgetPreview(
             model = active.localPath?.let { File(it) } ?: active.cloudUrl,
             contentDescription = active.title,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)),
+            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)),
           )
         }
       }
     }
 
-    if (state.frameStyle != FrameStyle.MINIMAL) {
+    if (!isTiny && state.frameStyle != FrameStyle.MINIMAL) {
       Row(
-        modifier = Modifier.fillMaxWidth().padding(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Surface(
-          shape = RoundedCornerShape(14.dp),
-          color = Color.Black.copy(alpha = 0.55f),
-        ) {
-          Text(
-            text = if (previewSize == WidgetSizePreview.COMPACT) state.interval.label else "14:20 · ${state.interval.label}",
-            color = Color.White,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-          )
+        Surface(shape = RoundedCornerShape(10.dp), color = WidgetBgDark.copy(alpha = 0.78f)) {
+          Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Box(modifier = Modifier.size(6.dp).background(NothingRed, CircleShape))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+              text = state.interval.label.uppercase(),
+              color = NothingChalk,
+              fontFamily = MonoFontFamily,
+              fontSize = 9.sp,
+            )
+          }
         }
         if (active?.sourceType == PhotoSourceType.CLOUD_URL) {
-          Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.9f),
-          ) {
+          Surface(shape = RoundedCornerShape(10.dp), color = NothingRed) {
             Text(
-              text = "Облако",
-              color = MaterialTheme.colorScheme.onSecondary,
-              style = MaterialTheme.typography.labelSmall,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              text = "CLOUD",
+              color = NothingChalk,
+              fontFamily = MonoFontFamily,
+              fontSize = 9.sp,
+              fontWeight = FontWeight.Bold,
+              modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
             )
           }
         }
       }
 
       Row(
-        modifier =
-          Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .padding(10.dp),
+        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         if (previewSize != WidgetSizePreview.COMPACT) {
           Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = Color.Black.copy(alpha = 0.6f),
+            shape = RoundedCornerShape(10.dp),
+            color = WidgetBgDark.copy(alpha = 0.78f),
             modifier = Modifier.weight(1f),
           ) {
             Text(
-              text = active?.title ?: "Галерея",
-              color = Color.White,
+              text = (active?.title ?: "GALLERY").uppercase(),
+              color = NothingChalk,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
-              style = MaterialTheme.typography.labelLarge,
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              fontFamily = MonoFontFamily,
+              fontSize = 10.sp,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
             )
           }
           Spacer(modifier = Modifier.width(6.dp))
           IconButton(
             onClick = { onStep(-1) },
-            modifier = Modifier.size(32.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape),
+            modifier = Modifier.size(30.dp).background(WidgetBgDark.copy(alpha = 0.78f), CircleShape),
           ) {
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Предыдущее фото", tint = Color.White)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Назад", tint = NothingChalk)
           }
           Spacer(modifier = Modifier.width(4.dp))
         } else {
@@ -293,9 +317,9 @@ fun PhotoFrameWidgetPreview(
         }
         IconButton(
           onClick = { onStep(1) },
-          modifier = Modifier.size(32.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+          modifier = Modifier.size(30.dp).background(NothingRed, CircleShape),
         ) {
-          Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Следующее фото", tint = MaterialTheme.colorScheme.onPrimary)
+          Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Вперёд", tint = NothingChalk)
         }
       }
     }
@@ -308,36 +332,57 @@ fun BatteryWidgetPreview(
   previewSize: WidgetSizePreview,
 ) {
   val devices = state.devices.filter { it.pinnedToWidget }.ifEmpty { state.devices }.take(4)
-  Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
+  val isTiny = previewSize == WidgetSizePreview.TINY_1X1
+
+  if (isTiny) {
+    val first = devices.firstOrNull()
+    val pct = first?.batteryPercent ?: 85
+    val ring =
+      remember(pct) {
+        WidgetBitmapHelper.renderDotMatrixRingBitmap(
+          sizePx = 128,
+          progress = pct / 100f,
+          centerText = "$pct%",
+        ).asImageBitmap()
+      }
+    Box(modifier = Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
+      Image(bitmap = ring, contentDescription = first?.name ?: "Battery", modifier = Modifier.fillMaxSize())
+    }
+    return
+  }
+
+  Column(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Box(modifier = Modifier.size(6.dp).background(NothingRed, CircleShape))
+      Spacer(modifier = Modifier.width(6.dp))
       Text(
-        text = if (previewSize == WidgetSizePreview.COMPACT) "Заряд" else "Батареи устройств",
-        style = MaterialTheme.typography.labelLarge,
+        text = if (previewSize == WidgetSizePreview.COMPACT) "POWER" else "NOTHING // POWER",
+        fontFamily = MonoFontFamily,
+        fontSize = 10.sp,
         fontWeight = FontWeight.Bold,
+        color = NothingChalk,
         modifier = Modifier.weight(1f),
       )
       Text(
-        text = "${devices.size} устр.",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        text = "${devices.size} DEV",
+        fontFamily = MonoFontFamily,
+        fontSize = 9.sp,
+        color = NothingAsh,
       )
     }
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(6.dp))
 
     if (previewSize == WidgetSizePreview.WIDE || previewSize == WidgetSizePreview.COMPACT) {
       val shown = if (previewSize == WidgetSizePreview.COMPACT) devices.take(2) else devices.take(4)
       Row(
         modifier = Modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         shown.forEach { dev ->
           Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shape = RoundedCornerShape(14.dp),
+            color = WidgetSurfaceDark,
             modifier = Modifier.weight(1f).fillMaxSize(),
           ) {
             Column(
@@ -351,62 +396,62 @@ fun BatteryWidgetPreview(
                 imageVector = categoryIcon(dev.category),
                 contentDescription = dev.name,
                 tint = color,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
               )
-              Spacer(modifier = Modifier.height(4.dp))
+              Spacer(modifier = Modifier.height(2.dp))
               Text(
                 text = pct?.let { "$it%" } ?: "BT",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontFamily = DotMatrixFontFamily,
+                fontSize = 14.sp,
                 color = color,
               )
               Text(
-                text = dev.name,
+                text = dev.name.uppercase(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelSmall,
+                fontFamily = MonoFontFamily,
+                fontSize = 8.sp,
+                color = NothingAsh,
               )
             }
           }
         }
       }
     } else {
-      Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
+      Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         devices.take(3).forEach { dev ->
           val pct = dev.batteryPercent
           val color = batteryColorFor(pct)
           Surface(
             shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            color = WidgetSurfaceDark,
             modifier = Modifier.fillMaxWidth().weight(1f),
           ) {
             Row(
               modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Icon(categoryIcon(dev.category), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+              Icon(categoryIcon(dev.category), contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
               Spacer(modifier = Modifier.width(8.dp))
               Column(modifier = Modifier.weight(1f)) {
-                Text(dev.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                Text(dev.name.uppercase(), maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = MonoFontFamily, fontSize = 10.sp, color = NothingChalk)
+                Spacer(modifier = Modifier.height(3.dp))
                 LinearProgressIndicator(
                   progress = { (pct ?: 15) / 100f },
-                  color = color,
-                  trackColor = color.copy(alpha = 0.2f),
-                  modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                  color = if ((pct ?: 100) <= 25) NothingRed else NothingChalk,
+                  trackColor = NothingHairline,
+                  modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
                 )
               }
               Spacer(modifier = Modifier.width(8.dp))
               if (dev.isCharging) {
-                Icon(Icons.Rounded.BatteryChargingFull, contentDescription = "Зарядка", tint = BatteryHealthy, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.BatteryChargingFull, contentDescription = "Зарядка", tint = NothingRed, modifier = Modifier.size(14.dp))
               }
               Text(
                 text = pct?.let { "$it%" } ?: "—",
-                style = MaterialTheme.typography.labelMedium,
+                fontFamily = DotMatrixFontFamily,
+                fontSize = 12.sp,
                 color = color,
-                fontWeight = FontWeight.Bold,
               )
             }
           }
@@ -425,14 +470,43 @@ fun MediaPlayerWidgetPreview(
   onNext: () -> Unit,
 ) {
   val pb = state.playback
-  Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+  val isTiny = previewSize == WidgetSizePreview.TINY_1X1
+
+  if (isTiny) {
+    Box(
+      modifier = Modifier.fillMaxSize().padding(8.dp).clickable(onClick = onPlayPause),
+      contentAlignment = Alignment.Center,
+    ) {
+      if (pb.artLocalPath != null) {
+        AsyncImage(
+          model = "${pb.artLocalPath}?rev=${pb.revision}",
+          contentDescription = pb.trackTitle,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxSize().clip(if (pb.isPlaying) CircleShape else RoundedCornerShape(16.dp)),
+        )
+      } else {
+        Surface(
+          shape = CircleShape,
+          color = NothingRed,
+          modifier = Modifier.size(44.dp),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(if (pb.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play", tint = NothingChalk)
+          }
+        }
+      }
+    }
+    return
+  }
+
+  Column(modifier = Modifier.fillMaxSize().padding(10.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
       Box(
         modifier =
           Modifier
-            .size(if (previewSize == WidgetSizePreview.COMPACT) 42.dp else 50.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(SpotifyGreen.copy(alpha = 0.22f)),
+            .size(if (previewSize == WidgetSizePreview.COMPACT) 40.dp else 48.dp)
+            .clip(if (pb.isPlaying) CircleShape else RoundedCornerShape(12.dp))
+            .background(WidgetSurfaceDark),
         contentAlignment = Alignment.Center,
       ) {
         if (pb.artLocalPath != null) {
@@ -443,30 +517,30 @@ fun MediaPlayerWidgetPreview(
             modifier = Modifier.fillMaxSize(),
           )
         } else {
-          Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = SpotifyGreen)
+          Box(modifier = Modifier.size(14.dp).background(NothingRed, CircleShape))
         }
       }
       Spacer(modifier = Modifier.width(10.dp))
       Column(modifier = Modifier.weight(1f)) {
-        Surface(shape = RoundedCornerShape(6.dp), color = SpotifyGreen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Box(modifier = Modifier.size(5.dp).background(if (pb.isPlaying) NothingRed else NothingAsh, CircleShape))
+          Spacer(modifier = Modifier.width(4.dp))
           Text(
-            text = "Spotify",
-            color = Color.Black,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+            text = if (pb.packageName.contains("spotify", true)) "SPOTIFY" else "MEDIA",
+            color = NothingAsh,
+            fontFamily = MonoFontFamily,
+            fontSize = 8.sp,
           )
         }
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(pb.trackTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-        Text(pb.artistName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(pb.trackTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = MonoFontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = NothingChalk)
+        Text(pb.artistName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = MonoFontFamily, fontSize = 10.sp, color = NothingAsh)
       }
       if (previewSize == WidgetSizePreview.COMPACT) {
         IconButton(
           onClick = onPlayPause,
-          modifier = Modifier.size(36.dp).background(SpotifyGreen, CircleShape),
+          modifier = Modifier.size(34.dp).background(NothingRed, CircleShape),
         ) {
-          Icon(if (pb.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Воспроизвести", tint = Color.Black)
+          Icon(if (pb.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Воспроизвести", tint = NothingChalk)
         }
       }
     }
@@ -480,53 +554,49 @@ fun MediaPlayerWidgetPreview(
       ) {
         Surface(
           shape = RoundedCornerShape(16.dp),
-          color = MaterialTheme.colorScheme.surfaceContainerHighest,
-          modifier = Modifier.weight(1f).height(34.dp).clickable(onClick = onPrev),
+          color = WidgetSurfaceDark,
+          modifier = Modifier.weight(1f).height(32.dp).clickable(onClick = onPrev),
         ) {
           Box(contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Назад")
+            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Назад", tint = NothingChalk)
           }
         }
         Surface(
           shape = RoundedCornerShape(16.dp),
-          color = SpotifyGreen,
-          modifier = Modifier.weight(1.4f).height(34.dp).clickable(onClick = onPlayPause),
+          color = NothingRed,
+          modifier = Modifier.weight(1.4f).height(32.dp).clickable(onClick = onPlayPause),
         ) {
           Box(contentAlignment = Alignment.Center) {
-            Icon(
-              if (pb.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-              contentDescription = "Пауза",
-              tint = Color.Black,
-            )
+            Icon(if (pb.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Пауза", tint = NothingChalk)
           }
         }
         Surface(
           shape = RoundedCornerShape(16.dp),
-          color = MaterialTheme.colorScheme.surfaceContainerHighest,
-          modifier = Modifier.weight(1f).height(34.dp).clickable(onClick = onNext),
+          color = WidgetSurfaceDark,
+          modifier = Modifier.weight(1f).height(32.dp).clickable(onClick = onNext),
         ) {
           Box(contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.SkipNext, contentDescription = "Вперёд")
+            Icon(Icons.Rounded.SkipNext, contentDescription = "Вперёд", tint = NothingChalk)
           }
         }
       }
     }
 
     if (previewSize == WidgetSizePreview.EXPANDED) {
-      Spacer(modifier = Modifier.height(10.dp))
-      Text("Плейлисты Spotify", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Spacer(modifier = Modifier.height(8.dp))
+      Text("SPOTIFY // PLAYLISTS", fontFamily = MonoFontFamily, fontSize = 9.sp, color = NothingAsh)
       Spacer(modifier = Modifier.height(4.dp))
       state.playlists.filter { it.isPinned }.take(2).forEach { pl ->
         Surface(
-          shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.surfaceContainerHighest,
+          shape = RoundedCornerShape(10.dp),
+          color = WidgetSurfaceDark,
           modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         ) {
-          Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(8.dp).background(Color(pl.accentHex), CircleShape))
+          Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(6.dp).background(NothingRed, CircleShape))
             Spacer(modifier = Modifier.width(8.dp))
-            Text(pl.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.weight(1f))
-            Text("Открыть ↗", style = MaterialTheme.typography.labelSmall, color = SpotifyGreen)
+            Text(pl.title.uppercase(), fontFamily = MonoFontFamily, fontSize = 10.sp, color = NothingChalk, maxLines = 1, modifier = Modifier.weight(1f))
+            Text("↗", fontFamily = MonoFontFamily, fontSize = 11.sp, color = NothingRed)
           }
         }
       }
@@ -539,77 +609,75 @@ fun HealthFitbitWidgetPreview(
   state: HealthMetricsState,
   previewSize: WidgetSizePreview,
 ) {
-  Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-      Surface(shape = RoundedCornerShape(8.dp), color = FitbitTeal) {
-        Text(
-          text = if (state.fitbitSourceDetected) "Fitbit" else "Health",
-          color = Color.Black,
-          style = MaterialTheme.typography.labelSmall,
-          fontWeight = FontWeight.Bold,
-          modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-        )
+  val isTiny = previewSize == WidgetSizePreview.TINY_1X1
+  val pct = (state.stepsToday.toFloat() / state.stepsGoal.coerceAtLeast(1L)).coerceIn(0f, 1f)
+
+  if (isTiny) {
+    val ring =
+      remember(state.stepsToday, state.stepsGoal) {
+        WidgetBitmapHelper.renderDotMatrixRingBitmap(
+          sizePx = 128,
+          progress = pct,
+          centerText = if (state.stepsToday >= 1000) "${state.stepsToday / 1000}K" else "${state.stepsToday}",
+        ).asImageBitmap()
       }
+    Box(modifier = Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
+      Image(bitmap = ring, contentDescription = "Steps", modifier = Modifier.fillMaxSize())
+    }
+    return
+  }
+
+  Column(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+      Box(modifier = Modifier.size(6.dp).background(NothingRed, CircleShape))
       Spacer(modifier = Modifier.width(6.dp))
       Text(
-        text = "Health Connect",
-        style = MaterialTheme.typography.labelLarge,
+        text = if (state.fitbitSourceDetected) "FITBIT // HEALTH" else "HEALTH CONNECT",
+        fontFamily = MonoFontFamily,
+        fontSize = 10.sp,
         fontWeight = FontWeight.Bold,
+        color = NothingChalk,
         modifier = Modifier.weight(1f),
       )
     }
 
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(6.dp))
 
     if (state.status != HealthConnectionStatus.CONNECTED) {
       Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = RoundedCornerShape(14.dp),
+        color = WidgetSurfaceDark,
         modifier = Modifier.fillMaxSize(),
       ) {
         Column(
-          modifier = Modifier.fillMaxSize().padding(12.dp),
+          modifier = Modifier.fillMaxSize().padding(10.dp),
           verticalArrangement = Arrangement.Center,
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FitbitTeal)
+          Icon(Icons.Rounded.Favorite, contentDescription = null, tint = NothingRed, modifier = Modifier.size(20.dp))
           Spacer(modifier = Modifier.height(4.dp))
-          Text(
-            text = "Подключить Fitbit и Health Connect",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-          )
-          Text(
-            text = state.errorNote ?: "Нажмите для выдачи разрешений",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-          )
+          Text("ПОДКЛЮЧИТЬ FITBIT", fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = NothingChalk)
         }
       }
     } else {
-      val km = String.format(Locale.US, "%.1f км", state.distanceMeters / 1000.0)
-      Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text("${state.stepsToday} шагов", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = FitbitTeal)
-          Text("Цель ${state.stepsGoal} · $km", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          Spacer(modifier = Modifier.height(6.dp))
-          LinearProgressIndicator(
-            progress = { (state.stepsToday.toFloat() / state.stepsGoal.coerceAtLeast(1L)).coerceIn(0f, 1f) },
-            color = FitbitTeal,
-            trackColor = FitbitTeal.copy(alpha = 0.2f),
-            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-          )
-        }
-      }
+      val km = String.format(Locale.US, "%.1f KM", state.distanceMeters / 1000.0)
+      Text("${state.stepsToday}", fontFamily = DotMatrixFontFamily, fontSize = 20.sp, color = NothingChalk)
+      Text("ШАГОВ · $km", fontFamily = MonoFontFamily, fontSize = 9.sp, color = NothingAsh)
+      Spacer(modifier = Modifier.height(6.dp))
+      LinearProgressIndicator(
+        progress = { pct },
+        color = NothingRed,
+        trackColor = NothingHairline,
+        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+      )
       if (previewSize == WidgetSizePreview.EXPANDED) {
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          val hr = state.latestHeartRateBpm?.let { "$it уд/м" } ?: "—"
-          val sleep = if (state.sleepMinutesLastNight > 0) "${state.sleepMinutesLastNight / 60}ч ${state.sleepMinutesLastNight % 60}м" else "—"
-          MetricMiniTile("Пульс", hr, Color(0xFFFF6E6E), Modifier.weight(1f))
-          MetricMiniTile("Сон", sleep, Color(0xFF9C8CFF), Modifier.weight(1f))
-          MetricMiniTile("Ккал", "${state.activeCaloriesKcal}", Color(0xFFFFB74D), Modifier.weight(1f))
+          val hr = state.latestHeartRateBpm?.let { "$it BPM" } ?: "—"
+          val sleep = if (state.sleepMinutesLastNight > 0) "${state.sleepMinutesLastNight / 60}Ч ${state.sleepMinutesLastNight % 60}М" else "—"
+          MetricMiniTile("ПУЛЬС", hr, Modifier.weight(1f))
+          MetricMiniTile("СОН", sleep, Modifier.weight(1f))
+          MetricMiniTile("ККАЛ", "${state.activeCaloriesKcal}", Modifier.weight(1f))
         }
       }
     }
@@ -617,11 +685,11 @@ fun HealthFitbitWidgetPreview(
 }
 
 @Composable
-private fun MetricMiniTile(label: String, value: String, color: Color, modifier: Modifier) {
-  Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = modifier) {
+private fun MetricMiniTile(label: String, value: String, modifier: Modifier) {
+  Surface(shape = RoundedCornerShape(12.dp), color = WidgetSurfaceDark, modifier = modifier) {
     Column(modifier = Modifier.padding(8.dp)) {
-      Text(label, style = MaterialTheme.typography.labelSmall, color = color)
-      Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+      Text(label, fontFamily = MonoFontFamily, fontSize = 8.sp, color = NothingRed)
+      Text(value, fontFamily = DotMatrixFontFamily, fontSize = 11.sp, color = NothingChalk, maxLines = 1)
     }
   }
 }
@@ -630,100 +698,326 @@ private fun MetricMiniTile(label: String, value: String, color: Color, modifier:
 fun PokeCatchWidgetPreview(
   state: PokeGameState,
   previewSize: WidgetSizePreview,
-  onScan: () -> Unit,
-  onThrow: () -> Unit,
+  onTapWidget: () -> Unit,
+  onSpawnWild: () -> Unit,
 ) {
-  val isEncounter = state.status != EncounterStatus.SCREENSAVER && state.activeEncounter != null
-  val speciesId = if (isEncounter) state.activeEncounter!!.speciesId else state.screensaverSpeciesId
-  val species = PokeGameCatalog.findById(speciesId)
+  val context = LocalContext.current
+  val activeDex = state.wildSpawnDexNumber ?: state.justCaughtDexNumber ?: state.screensaverDexNumber
+  val pokemon = PokeGameCatalog.findByDex(activeDex)
+  val isWild = state.wildSpawnDexNumber != null
+  val isJustCaught = state.justCaughtDexNumber != null
+  val isTiny = previewSize == WidgetSizePreview.TINY_1X1
 
-  val artBmp =
-    remember(species.id, state.habitatTheme, isEncounter) {
-      WidgetBitmapHelper.renderCreatureArtwork(
-        species = species,
+  val spriteBmp by produceState<Bitmap?>(initialValue = null, key1 = activeDex) {
+    value = PokemonSpriteService(context).ensureSpriteCached(activeDex)
+  }
+
+  val sceneBitmap =
+    remember(activeDex, spriteBmp, state.habitatTheme, isWild) {
+      WidgetBitmapHelper.renderPokemonSceneBitmap(
+        pokemon = pokemon,
+        spriteBitmap = spriteBmp,
         habitat = state.habitatTheme,
-        sizePx = 200,
-        isWildEncounter = isEncounter,
+        sizePx = 180,
+        isWild = isWild,
       ).asImageBitmap()
     }
 
-  Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-      Surface(shape = RoundedCornerShape(8.dp), color = Color(species.element.colorHex)) {
-        Text(
-          text = if (state.status == EncounterStatus.SCREENSAVER) "Скринсейвер" else species.element.label,
-          color = Color.Black,
-          style = MaterialTheme.typography.labelSmall,
-          fontWeight = FontWeight.Bold,
-          modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-        )
+  if (isTiny) {
+    Box(
+      modifier = Modifier.fillMaxSize().padding(4.dp).clickable(onClick = onTapWidget),
+      contentAlignment = Alignment.Center,
+    ) {
+      Image(
+        bitmap = sceneBitmap,
+        contentDescription = pokemon.nameRu,
+        filterQuality = FilterQuality.None,
+        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)),
+      )
+      if (isWild) {
+        Surface(
+          shape = RoundedCornerShape(8.dp),
+          color = NothingRed,
+          modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
+        ) {
+          Text(
+            text = "ЛОВИ!",
+            fontFamily = DotMatrixFontFamily,
+            fontSize = 8.sp,
+            color = NothingChalk,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+          )
+        }
+      } else if (isJustCaught) {
+        Surface(
+          shape = RoundedCornerShape(8.dp),
+          color = NothingChalk,
+          modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
+        ) {
+          Text(
+            text = "ПОЙМАН!",
+            fontFamily = DotMatrixFontFamily,
+            fontSize = 8.sp,
+            color = NothingBlack,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+          )
+        }
       }
+    }
+    return
+  }
+
+  Column(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+      Box(modifier = Modifier.size(6.dp).background(if (isWild) NothingRed else NothingChalk, CircleShape))
       Spacer(modifier = Modifier.width(6.dp))
       Text(
-        text = "Ур.${state.trainerLevel} · Декс ${state.caughtEntries.size}/${PokeGameCatalog.speciesList.size}",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        text =
+          when {
+            isWild -> "WILD #${pokemon.dexNumber.toString().padStart(3, '0')}"
+            isJustCaught -> "CAUGHT!"
+            else -> "DEX ${state.caughtEntries.size}/151"
+          },
+        fontFamily = MonoFontFamily,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        color = if (isWild) NothingRed else NothingAsh,
       )
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
+    Spacer(modifier = Modifier.height(4.dp))
 
     Row(
-      modifier = Modifier.fillMaxWidth().weight(1f),
+      modifier = Modifier.fillMaxWidth().weight(1f).clickable(onClick = onTapWidget),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Image(
-        bitmap = artBmp,
-        contentDescription = species.name,
-        modifier =
-          Modifier
-            .size(if (previewSize == WidgetSizePreview.COMPACT) 62.dp else 84.dp)
-            .clip(RoundedCornerShape(18.dp)),
+        bitmap = sceneBitmap,
+        contentDescription = pokemon.nameRu,
+        filterQuality = FilterQuality.None,
+        modifier = Modifier.size(if (previewSize == WidgetSizePreview.COMPACT) 58.dp else 78.dp).clip(RoundedCornerShape(14.dp)),
       )
       if (previewSize != WidgetSizePreview.COMPACT) {
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-          Text(species.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-          if (isEncounter) {
-            val enc = state.activeEncounter!!
-            val chance =
-              (PokeGameCatalog.computeCatchChance(
-                species = species,
-                ball = state.selectedBall,
-                berryApplied = enc.berryApplied,
-                trainerLevel = state.trainerLevel,
-              ) * 100).roundToInt()
-            Text("CP ${enc.cp} · Шанс $chance%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Text(enc.statusMessage, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-          } else {
-            val entry = state.caughtEntries[species.id]
-            Text("CP ${entry?.bestCp ?: species.minCp} · Дружба ${entry?.friendshipLevel ?: 1}", style = MaterialTheme.typography.bodyMedium)
-            Text("Поймано всего: ${state.totalCaught}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
+          Text(pokemon.nameRu.uppercase(), fontFamily = DotMatrixFontFamily, fontSize = 13.sp, color = NothingChalk, maxLines = 1)
+          Text("#${pokemon.dexNumber.toString().padStart(3, '0')} · ${pokemon.type.label}", fontFamily = MonoFontFamily, fontSize = 10.sp, color = NothingAsh)
+          Spacer(modifier = Modifier.height(2.dp))
+          Text(
+            text =
+              when {
+                isWild -> "Нажмите на виджет — поймать!"
+                isJustCaught -> "В Покедексе! Нажмите для закрытия"
+                else -> "Скринсейвер · Ур.${state.trainerLevel}"
+              },
+            fontFamily = MonoFontFamily,
+            fontSize = 10.sp,
+            color = if (isWild) NothingRed else NothingChalk,
+            maxLines = 2,
+          )
         }
       }
     }
 
     Spacer(modifier = Modifier.height(6.dp))
-    val inBattle = state.status == EncounterStatus.WILD_APPEARED || state.status == EncounterStatus.BROKE_FREE
-    FilledTonalButton(
-      onClick = if (inBattle) onThrow else onScan,
-      modifier = Modifier.fillMaxWidth().height(36.dp),
+    Button(
+      onClick = if (isWild) onTapWidget else onSpawnWild,
+      colors = ButtonDefaults.buttonColors(containerColor = if (isWild) NothingRed else WidgetSurfaceDark, contentColor = NothingChalk),
+      modifier = Modifier.fillMaxWidth().height(34.dp),
     ) {
       Icon(
-        imageVector = if (inBattle) Icons.Rounded.CatchingPokemon else Icons.Rounded.Star,
+        imageVector = if (isWild) Icons.Rounded.CatchingPokemon else Icons.Rounded.Search,
         contentDescription = null,
-        modifier = Modifier.size(16.dp),
+        modifier = Modifier.size(15.dp),
       )
       Spacer(modifier = Modifier.width(6.dp))
-      Text(if (inBattle) "Бросить ${state.selectedBall.label}" else "Искать покемона")
+      Text(
+        text = if (isWild) "ПОЙМАТЬ" else "ПОЯВЛЕНИЕ ДИКОГО",
+        fontFamily = MonoFontFamily,
+        fontSize = 10.sp,
+      )
+    }
+  }
+}
+
+@Composable
+fun NothingClockWidgetPreview(
+  state: NothingClockState,
+  previewSize: WidgetSizePreview,
+) {
+  val isTiny = previewSize == WidgetSizePreview.TINY_1X1
+  val timeStr = remember { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) }
+  val dateStr = remember { SimpleDateFormat("EEE, dd MMM", Locale.forLanguageTag("ru")).format(Date()).uppercase() }
+
+  Column(
+    modifier = Modifier.fillMaxSize().padding(if (isTiny) 8.dp else 12.dp),
+    verticalArrangement = Arrangement.Center,
+    horizontalAlignment = if (previewSize == WidgetSizePreview.WIDE) Alignment.Start else Alignment.CenterHorizontally,
+  ) {
+    if (!isTiny) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(6.dp).background(NothingRed, CircleShape))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(state.cityLabel.uppercase(), fontFamily = MonoFontFamily, fontSize = 9.sp, color = NothingAsh)
+      }
+      Spacer(modifier = Modifier.height(4.dp))
+    }
+    Text(
+      text = timeStr,
+      fontFamily = DotMatrixFontFamily,
+      fontSize = if (isTiny) 20.sp else 30.sp,
+      color = NothingChalk,
+    )
+    if (!isTiny && state.showDateLine) {
+      Text(dateStr, fontFamily = MonoFontFamily, fontSize = 10.sp, color = NothingRed)
+    }
+  }
+}
+
+@Composable
+fun NothingNotesWidgetPreview(
+  state: NothingNotesState,
+  previewSize: WidgetSizePreview,
+  onToggleNote: (String) -> Unit,
+) {
+  val isTiny = previewSize == WidgetSizePreview.TINY_1X1
+  if (isTiny) {
+    val done = state.notes.count { it.isDone }
+    Column(
+      modifier = Modifier.fillMaxSize().padding(8.dp),
+      verticalArrangement = Arrangement.Center,
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Box(modifier = Modifier.size(7.dp).background(NothingRed, CircleShape))
+      Spacer(modifier = Modifier.height(4.dp))
+      Text("$done/${state.notes.size}", fontFamily = DotMatrixFontFamily, fontSize = 16.sp, color = NothingChalk)
+      Text("NOTES", fontFamily = MonoFontFamily, fontSize = 8.sp, color = NothingAsh)
+    }
+    return
+  }
+
+  Column(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Box(modifier = Modifier.size(6.dp).background(NothingRed, CircleShape))
+      Spacer(modifier = Modifier.width(6.dp))
+      Text(state.title.uppercase(), fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = NothingChalk, modifier = Modifier.weight(1f))
+      Text("${state.notes.count { it.isDone }}/${state.notes.size}", fontFamily = MonoFontFamily, fontSize = 9.sp, color = NothingAsh)
+    }
+    Spacer(modifier = Modifier.height(6.dp))
+    val maxNotes = if (previewSize == WidgetSizePreview.EXPANDED) 4 else 2
+    state.notes.take(maxNotes).forEach { note ->
+      Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = WidgetSurfaceDark,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { onToggleNote(note.id) },
+      ) {
+        Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+          Box(modifier = Modifier.size(8.dp).background(if (note.isDone) NothingRed else NothingCardElevated, CircleShape))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(
+            text = note.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontFamily = MonoFontFamily,
+            fontSize = 10.sp,
+            textDecoration = if (note.isDone) TextDecoration.LineThrough else TextDecoration.None,
+            color = if (note.isDone) NothingAsh else NothingChalk,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun NothingProgressWidgetPreview(
+  state: NothingProgressState,
+  previewSize: WidgetSizePreview,
+  onCycleMode: () -> Unit,
+) {
+  val isTiny = previewSize == WidgetSizePreview.TINY_1X1
+  val (label, fraction) = remember(state) { NothingProgressWidget.computeProgress(state) }
+  val pct = (fraction * 100f).roundToInt()
+  val gridBmp =
+    remember(fraction) {
+      WidgetBitmapHelper.renderDotMatrixGridBitmap(widthPx = 240, heightPx = 120, percent = fraction).asImageBitmap()
+    }
+
+  Column(
+    modifier = Modifier.fillMaxSize().padding(if (isTiny) 8.dp else 10.dp).clickable(onClick = onCycleMode),
+  ) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Box(modifier = Modifier.size(6.dp).background(NothingRed, CircleShape))
+      Spacer(modifier = Modifier.width(5.dp))
+      Text(
+        text = if (isTiny) "$pct%" else label,
+        fontFamily = MonoFontFamily,
+        fontSize = 9.sp,
+        color = NothingAsh,
+        modifier = Modifier.weight(1f),
+        maxLines = 1,
+      )
+      if (!isTiny) {
+        Text("$pct%", fontFamily = DotMatrixFontFamily, fontSize = 12.sp, color = NothingChalk)
+      }
+    }
+    Spacer(modifier = Modifier.height(6.dp))
+    Image(
+      bitmap = gridBmp,
+      contentDescription = "$label $pct%",
+      modifier = Modifier.fillMaxWidth().weight(1f),
+    )
+  }
+}
+
+@Composable
+fun NothingQuickWidgetPreview(
+  state: NothingQuickPanelState,
+  previewSize: WidgetSizePreview,
+) {
+  val isTiny = previewSize == WidgetSizePreview.TINY_1X1
+  val isWide = previewSize == WidgetSizePreview.WIDE
+  val actions = state.enabledActions.take(if (isTiny) 1 else if (isWide) 6 else 4)
+
+  Box(modifier = Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
+    if (isTiny) {
+      QuickPreviewBubble(actions.first(), true, Modifier.fillMaxSize())
+    } else if (isWide) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        actions.forEach { act ->
+          QuickPreviewBubble(act, act == NothingQuickActionType.SPOTIFY, Modifier.weight(1f).height(52.dp))
+        }
+      }
+    } else {
+      Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        actions.chunked(2).forEach { pair ->
+          Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            pair.forEach { act ->
+              QuickPreviewBubble(act, act == NothingQuickActionType.SPOTIFY, Modifier.weight(1f).fillMaxSize())
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun QuickPreviewBubble(item: NothingQuickActionType, isAccent: Boolean, modifier: Modifier) {
+  Surface(
+    shape = RoundedCornerShape(18.dp),
+    color = if (isAccent) NothingRed else WidgetSurfaceDark,
+    modifier = modifier,
+  ) {
+    Box(contentAlignment = Alignment.Center) {
+      Text(item.shortCode, fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = NothingChalk)
     }
   }
 }
 
 private fun batteryColorFor(pct: Int?): Color =
   when {
-    pct == null -> Color(0xFF78909C)
+    pct == null -> NothingAsh
     pct <= 20 -> BatteryCritical
     pct <= 45 -> BatteryMedium
     else -> BatteryHealthy
