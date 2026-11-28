@@ -14,10 +14,14 @@ import com.example.data.model.Gen1Pokemon
 import com.example.data.model.HabitatTheme
 import com.example.data.model.PhotoEntry
 import com.example.data.model.PhotoSourceType
+import com.example.data.model.ScreensaverMood
 import java.io.File
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
+import kotlin.random.Random
 
 object WidgetBitmapHelper {
 
@@ -319,20 +323,18 @@ object WidgetBitmapHelper {
   }
 
   /**
-   * Generates a 20-frame organic life-cycle animation for the home-screen ViewFlipper widget:
-   *  - Frames 0..3:   Walking / moving across the habitat
-   *  - Frames 4..7:   Jumping / hopping with squash & stretch
-   *  - Frames 8..13:  Smooth 360-degree spin around its vertical axis
-   *  - Frames 14..16: Playful sway & sparkle
-   *  - Frames 17..19: Resting / sleeping with rising Zzz
-   * Uses RGB_565 (104x104 -> ~430KB total for all 20 frames) to stay well within AppWidget IPC limits.
+   * Generates a 24-frame calm, lifelike animation for the home-screen ViewFlipper widget (at 360ms/frame):
+   *  - Frames 0..5 & 18..23 (~4.3s total): Calm IDLE breathing so the companion looks relaxed
+   *  - Frames 6..17 (~4.3s): One randomly chosen emotion (WALK, JUMP, SPIN, PLAY, or SLEEP)
+   *    instead of cycling every emotion back-to-back in a rigid order.
+   * Uses RGB_565 (96x96 -> ~442KB total for all 24 frames) to stay safely under AppWidget Binder IPC limits.
    */
   fun renderPokemonAnimationFrames(
     pokemon: Gen1Pokemon,
     spriteBitmap: Bitmap?,
     habitat: HabitatTheme,
     isWild: Boolean = false,
-    frameSizePx: Int = 104,
+    frameSizePx: Int = 96,
   ): List<Bitmap> {
     val s = frameSizePx.coerceIn(72, 128)
     val baseSprite =
@@ -393,7 +395,18 @@ object WidgetBitmapHelper {
         color = 0xFFD71921.toInt()
       }
 
-    return (0 until 20).map { f ->
+    val availableMoods =
+      listOf(
+        ScreensaverMood.WALK,
+        ScreensaverMood.JUMP,
+        ScreensaverMood.SPIN,
+        ScreensaverMood.PLAY,
+        ScreensaverMood.SLEEP,
+      )
+    val chosenMood = availableMoods[Random.nextInt(availableMoods.size)]
+    val totalFrames = 24
+
+    return (0 until totalFrames).map { f ->
       val frame = backdrop.copy(Bitmap.Config.RGB_565, true)
       val canvas = Canvas(frame)
 
@@ -406,45 +419,72 @@ object WidgetBitmapHelper {
       var showSparkle = false
 
       if (isWild) {
-        // Excited wild encounter hop & pulse
-        val phase = f % 4
-        dy = when (phase) {
-          0 -> 0f
-          1 -> -s * 0.10f
-          2 -> -s * 0.04f
-          else -> s * 0.02f
+        // Calm-but-alert wild encounter: two smooth hops across 24 frames
+        val t = f / totalFrames.toFloat()
+        val hop = abs(sin(t * 2f * PI)).toFloat()
+        dy = -hop * s * 0.11f
+        dx = sin(t * 2f * PI).toFloat() * s * 0.04f
+        scaleY = 0.96f + hop * 0.08f
+        scaleX = 1.04f - hop * 0.06f
+        showSparkle = hop > 0.72f
+      } else if (f in 6..17) {
+        // Middle 12 frames (~4.3s): perform ONE randomly selected lifelike emotion smoothly
+        val localT = (f - 6) / 11f
+        when (chosenMood) {
+          ScreensaverMood.WALK -> {
+            dx = sin(localT * 2f * PI).toFloat() * s * 0.10f
+            val step = abs(sin(localT * 4f * PI)).toFloat()
+            dy = -step * s * 0.045f
+            rotDeg = sin(localT * 4f * PI).toFloat() * 4f
+          }
+          ScreensaverMood.JUMP -> {
+            // Smooth crouch -> leap -> soft landing
+            val jumpWave = sin(localT * 2f * PI).toFloat()
+            if (jumpWave >= 0f) {
+              dy = -jumpWave * s * 0.15f
+              scaleX = 1f - jumpWave * 0.07f
+              scaleY = 1f + jumpWave * 0.08f
+              showSparkle = jumpWave > 0.78f
+            } else {
+              dy = abs(jumpWave) * s * 0.04f
+              scaleX = 1.08f
+              scaleY = 0.91f
+            }
+          }
+          ScreensaverMood.SPIN -> {
+            // Graceful horizontal 360° axis turn (using signed cosine for foreshortening without vanishing)
+            val cosTurn = cos(localT * 2f * PI).toFloat()
+            scaleX = if (abs(cosTurn) < 0.20f) (if (cosTurn >= 0f) 0.20f else -0.20f) else cosTurn
+            dy = -sin(localT * PI).toFloat() * s * 0.05f
+            showSparkle = localT in 0.40f..0.60f
+          }
+          ScreensaverMood.PLAY -> {
+            rotDeg = sin(localT * 3f * PI).toFloat() * 8f
+            dy = -abs(sin(localT * 3f * PI)).toFloat() * s * 0.05f
+            dx = sin(localT * 2f * PI).toFloat() * s * 0.045f
+            showSparkle = f % 3 == 0
+          }
+          ScreensaverMood.SLEEP -> {
+            val breath = sin(localT * 2f * PI).toFloat()
+            dy = s * 0.05f
+            scaleX = 1.04f + breath * 0.025f
+            scaleY = 0.91f - breath * 0.025f
+            showSleepZ = ((f - 6) / 3) % 3 + 1
+          }
+          ScreensaverMood.IDLE -> {
+            val breath = sin(localT * 2f * PI).toFloat()
+            dy = breath * s * 0.015f
+            scaleY = 1f - breath * 0.018f
+          }
         }
-        scaleX = if (phase == 3) 1.08f else if (phase == 1) 0.94f else 1f
-        scaleY = if (phase == 3) 0.92f else if (phase == 1) 1.06f else 1f
-        dx = sin(f * 0.8) .toFloat() * s * 0.05f
       } else {
-        when (f) {
-          // 0..3: Walk / Patrol
-          0 -> { dx = -s * 0.09f; dy = 0f }
-          1 -> { dx = -s * 0.03f; dy = -s * 0.05f; rotDeg = -4f }
-          2 -> { dx = s * 0.07f; dy = 0f; rotDeg = 3f }
-          3 -> { dx = s * 0.03f; dy = -s * 0.04f; rotDeg = -2f }
-          // 4..7: Squat -> High Jump -> Land
-          4 -> { dy = s * 0.05f; scaleX = 1.12f; scaleY = 0.86f }
-          5 -> { dy = -s * 0.16f; scaleX = 0.92f; scaleY = 1.08f; showSparkle = true }
-          6 -> { dy = -s * 0.11f; scaleX = 0.96f; scaleY = 1.04f }
-          7 -> { dy = s * 0.04f; scaleX = 1.10f; scaleY = 0.88f }
-          // 8..13: Organic 360° spin around vertical axis
-          8 -> { scaleX = 0.72f; dy = -s * 0.04f }
-          9 -> { scaleX = 0.24f; dy = -s * 0.06f }
-          10 -> { scaleX = -0.68f; dy = -s * 0.06f }
-          11 -> { scaleX = -1.0f; dy = -s * 0.04f; showSparkle = true }
-          12 -> { scaleX = -0.32f; dy = -s * 0.05f }
-          13 -> { scaleX = 0.65f; dy = -s * 0.02f }
-          // 14..16: Playful sway & dance
-          14 -> { rotDeg = -9f; dx = -s * 0.04f; showSparkle = true }
-          15 -> { rotDeg = 9f; dx = s * 0.04f; dy = -s * 0.04f }
-          16 -> { rotDeg = -5f; showSparkle = true }
-          // 17..19: Rest / Sleep with rising Zzz
-          17 -> { dy = s * 0.06f; scaleX = 1.05f; scaleY = 0.90f; showSleepZ = 1 }
-          18 -> { dy = s * 0.07f; scaleX = 1.07f; scaleY = 0.87f; showSleepZ = 2 }
-          else -> { dy = s * 0.05f; scaleX = 1.03f; scaleY = 0.92f; showSleepZ = 3 }
-        }
+        // Frames 0..5 & 18..23: Relaxed IDLE breathing pause matching in-app idle cadence
+        val idleIndex = if (f < 6) f + 6 else f - 18
+        val idleT = idleIndex / 12f
+        val breath = sin(idleT * 2f * PI).toFloat()
+        dy = breath * s * 0.015f
+        scaleX = 1f + breath * 0.012f
+        scaleY = 1f - breath * 0.018f
       }
 
       // Ground shadow under Pokemon (shrinks when jumping)
@@ -486,13 +526,13 @@ object WidgetBitmapHelper {
 
       // Playful crimson dot sparkle
       if (showSparkle) {
-        canvas.drawCircle(s * 0.78f, s * 0.22f, s * 0.035f, accentPaint)
-        canvas.drawCircle(s * 0.20f, s * 0.26f, s * 0.025f, accentPaint)
+        canvas.drawCircle(s * 0.78f, s * 0.22f, s * 0.032f, accentPaint)
+        canvas.drawCircle(s * 0.20f, s * 0.26f, s * 0.022f, accentPaint)
       }
 
       // Wild encounter pulsing corner indicator
       if (isWild) {
-        val r = if (f % 2 == 0) s * 0.075f else s * 0.05f
+        val r = if ((f / 3) % 2 == 0) s * 0.075f else s * 0.05f
         canvas.drawCircle(s * 0.84f, s * 0.16f, r, accentPaint)
       }
 

@@ -6,7 +6,7 @@
     android:autoStart="true"
     android:clickable="false"
     android:focusable="false"
-    android:flipInterval="150">
+    android:flipInterval="360">
     <ImageView android:id="@+id/poke_frame_0" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:clickable="false" android:focusable="false" />
     <ImageView android:id="@+id/poke_frame_1" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:clickable="false" android:focusable="false" />
     <ImageView android:id="@+id/poke_frame_2" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:clickable="false" android:focusable="false" />
@@ -27,4 +27,8 @@
     <ImageView android:id="@+id/poke_frame_17" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:clickable="false" android:focusable="false" />
     <ImageView android:id="@+id/poke_frame_18" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:clickable="false" android:focusable="false" />
     <ImageView android:id="@+id/poke_frame_19" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:clickable="false" android:focusable="false" />
+    <ImageView android:id="@+id/poke_frame_20" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:clickable="false" android:focusable="false" />
+    <ImageView android:id="@+id/poke_frame_21" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:clickable="false" android:focusable="false" />
+    <ImageView android:id="@+id/poke_frame_22" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:clickable="false" android:focusable="false" />
+    <ImageView android:id="@+id/poke_frame_23" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:clickable="false" android:focusable="false" />
 </ViewFlipper>

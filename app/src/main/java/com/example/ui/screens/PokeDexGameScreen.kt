@@ -80,7 +80,7 @@ fun PokeDexGameScreen(
 ) {
   var query by remember { mutableStateOf("") }
   var filter by remember { mutableStateOf(PokedexFilter.ALL) }
-  var currentMood by remember { mutableStateOf(ScreensaverMood.WALK) }
+  var currentMood by remember { mutableStateOf(ScreensaverMood.IDLE) }
 
   val activeDex = state.wildSpawnDexNumber ?: state.justCaughtDexNumber ?: state.screensaverDexNumber
   val activePokemon = PokeGameCatalog.findByDex(activeDex)

@@ -49,7 +49,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -99,6 +101,7 @@ import com.example.ui.WidgetSizePreview
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
+import kotlin.random.Random
 import com.example.ui.theme.BatteryCritical
 import com.example.ui.theme.BatteryHealthy
 import com.example.ui.theme.BatteryMedium
@@ -735,34 +738,78 @@ fun AnimatedPokemonHabitatStage(
       )).asImageBitmap()
     }
 
-  var elapsedMs by remember(pokemon.dexNumber, isWild) { mutableLongStateOf(0L) }
+  var mood by remember(pokemon.dexNumber, isWild) {
+    mutableStateOf(if (isWild) ScreensaverMood.JUMP else ScreensaverMood.IDLE)
+  }
+  var phaseProgress by remember(pokemon.dexNumber, isWild) { mutableFloatStateOf(0f) }
+
   LaunchedEffect(pokemon.dexNumber, isWild) {
-    val startMs = System.currentTimeMillis()
-    while (true) {
-      withFrameMillis {
-        elapsedMs = System.currentTimeMillis() - startMs
+    if (isWild) {
+      mood = ScreensaverMood.JUMP
+      val startMs = System.currentTimeMillis()
+      while (true) {
+        withFrameMillis {
+          val elapsed = System.currentTimeMillis() - startMs
+          phaseProgress = ((elapsed % 4_200L) / 4_200f).coerceIn(0f, 1f)
+        }
+      }
+    } else {
+      val randomMoods =
+        listOf(
+          ScreensaverMood.WALK,
+          ScreensaverMood.JUMP,
+          ScreensaverMood.SPIN,
+          ScreensaverMood.PLAY,
+          ScreensaverMood.SLEEP,
+        )
+      var lastEmotion: ScreensaverMood? = null
+
+      while (true) {
+        // 1) Calm IDLE period with random lifelike wait time (3.4s .. 6.8s)
+        mood = ScreensaverMood.IDLE
+        val idleDurationMs = Random.nextLong(3_400L, 6_800L)
+        val idleStartMs = System.currentTimeMillis()
+        while (true) {
+          val elapsed = System.currentTimeMillis() - idleStartMs
+          if (elapsed >= idleDurationMs) break
+          withFrameMillis {
+            phaseProgress = (elapsed / idleDurationMs.toFloat()).coerceIn(0f, 1f)
+          }
+        }
+
+        // 2) Pick a random emotion (never repeating the immediate previous emotion)
+        val candidates = randomMoods.filter { it != lastEmotion }
+        val nextMood = candidates[Random.nextInt(candidates.size)]
+        lastEmotion = nextMood
+        mood = nextMood
+
+        // Duration matches the calm widget cadence (~3.6s .. 4.8s per emotion)
+        val actionDurationMs =
+          when (nextMood) {
+            ScreensaverMood.WALK -> 4_200L
+            ScreensaverMood.JUMP -> 3_600L
+            ScreensaverMood.SPIN -> 4_300L
+            ScreensaverMood.PLAY -> 3_800L
+            ScreensaverMood.SLEEP -> 4_800L
+            ScreensaverMood.IDLE -> 3_600L
+          }
+        val actionStartMs = System.currentTimeMillis()
+        while (true) {
+          val elapsed = System.currentTimeMillis() - actionStartMs
+          if (elapsed >= actionDurationMs) break
+          withFrameMillis {
+            phaseProgress = (elapsed / actionDurationMs.toFloat()).coerceIn(0f, 1f)
+          }
+        }
       }
     }
   }
-
-  // 15-second multi-action cycle: Walk -> Jump -> 360 Spin -> Play -> Sleep Zzz
-  val cycleMs = 15_000L
-  val phaseMs = elapsedMs % cycleMs
-  val mood =
-    when {
-      isWild -> ScreensaverMood.JUMP
-      phaseMs < 3_000L -> ScreensaverMood.WALK
-      phaseMs < 6_000L -> ScreensaverMood.JUMP
-      phaseMs < 9_000L -> ScreensaverMood.SPIN
-      phaseMs < 12_000L -> ScreensaverMood.PLAY
-      else -> ScreensaverMood.SLEEP
-    }
 
   LaunchedEffect(mood) {
     onMoodChanged?.invoke(mood)
   }
 
-  val localT = ((phaseMs % 3_000L) / 3_000f).coerceIn(0f, 1f)
+  val localT = phaseProgress
   var offsetX = 0f
   var offsetY = 0f
   var rotY = 0f
@@ -773,49 +820,55 @@ fun AnimatedPokemonHabitatStage(
   var showSparkle = false
 
   if (isWild) {
-    val hop = abs(sin(localT * 4f * PI)).toFloat()
+    val hop = abs(sin(localT * 2f * PI)).toFloat()
     offsetY = -hop * 12f
-    offsetX = sin(localT * 2f * PI).toFloat() * 6f
-    sy = 0.94f + hop * 0.12f
-    sx = 1.06f - hop * 0.08f
-    showSparkle = hop > 0.65f
+    offsetX = sin(localT * 2f * PI).toFloat() * 5f
+    sy = 0.96f + hop * 0.08f
+    sx = 1.04f - hop * 0.06f
+    showSparkle = hop > 0.72f
   } else {
     when (mood) {
+      ScreensaverMood.IDLE -> {
+        val breath = sin(localT * 2f * PI).toFloat()
+        offsetY = breath * 1.5f
+        sx = 1f + breath * 0.012f
+        sy = 1f - breath * 0.018f
+      }
       ScreensaverMood.WALK -> {
-        offsetX = sin(localT * 2f * PI).toFloat() * 11f
-        val step = abs(sin(localT * 6f * PI)).toFloat()
-        offsetY = -step * 5f
-        rotZ = sin(localT * 6f * PI).toFloat() * 5f
+        offsetX = sin(localT * 2f * PI).toFloat() * 10f
+        val step = abs(sin(localT * 4f * PI)).toFloat()
+        offsetY = -step * 4.5f
+        rotZ = sin(localT * 4f * PI).toFloat() * 4f
       }
       ScreensaverMood.JUMP -> {
         val jumpArc = sin(localT * 2f * PI).toFloat()
-        if (jumpArc > 0f) {
-          offsetY = -jumpArc * 17f
-          sx = 0.93f
-          sy = 1.08f
-          showSparkle = jumpArc > 0.7f
+        if (jumpArc >= 0f) {
+          offsetY = -jumpArc * 16f
+          sx = 1f - jumpArc * 0.07f
+          sy = 1f + jumpArc * 0.08f
+          showSparkle = jumpArc > 0.78f
         } else {
           offsetY = abs(jumpArc) * 4f
-          sx = 1.10f
-          sy = 0.88f
+          sx = 1.08f
+          sy = 0.91f
         }
       }
       ScreensaverMood.SPIN -> {
         rotY = localT * 360f
-        offsetY = -sin(localT * PI).toFloat() * 7f
-        showSparkle = localT in 0.4f..0.6f
+        offsetY = -sin(localT * PI).toFloat() * 6f
+        showSparkle = localT in 0.40f..0.60f
       }
       ScreensaverMood.PLAY -> {
-        rotZ = sin(localT * 4f * PI).toFloat() * 11f
-        offsetY = -abs(sin(localT * 4f * PI)).toFloat() * 6f
-        offsetX = sin(localT * 2f * PI).toFloat() * 5f
+        rotZ = sin(localT * 3f * PI).toFloat() * 8f
+        offsetY = -abs(sin(localT * 3f * PI)).toFloat() * 5f
+        offsetX = sin(localT * 2f * PI).toFloat() * 4.5f
         showSparkle = true
       }
       ScreensaverMood.SLEEP -> {
         val breath = sin(localT * 2f * PI).toFloat()
         offsetY = 5f
-        sx = 1.04f + breath * 0.03f
-        sy = 0.90f - breath * 0.03f
+        sx = 1.04f + breath * 0.025f
+        sy = 0.91f - breath * 0.025f
         showSleepZ = true
       }
     }

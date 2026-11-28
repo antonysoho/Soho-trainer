@@ -128,7 +128,7 @@ class PokeCatchWidget : GlanceAppWidget() {
         spriteBitmap = spriteBmp,
         habitat = state.habitatTheme,
         isWild = state.wildSpawnDexNumber != null,
-        frameSizePx = 104,
+        frameSizePx = 96,
       )
 
     val stageRemoteViews =
@@ -195,6 +195,10 @@ class PokeCatchWidget : GlanceAppWidget() {
         R.id.poke_frame_17,
         R.id.poke_frame_18,
         R.id.poke_frame_19,
+        R.id.poke_frame_20,
+        R.id.poke_frame_21,
+        R.id.poke_frame_22,
+        R.id.poke_frame_23,
       )
   }
 }

@@ -39,6 +39,7 @@ enum class HabitatTheme(val label: String, val bgTopHex: Long, val bgBottomHex: 
 }
 
 enum class ScreensaverMood(val label: String) {
+  IDLE("Спокоен"),
   WALK("Гуляет"),
   JUMP("Прыгает"),
   SPIN("Кружится"),
