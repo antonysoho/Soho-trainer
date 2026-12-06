@@ -472,23 +472,6 @@ fun CircularPokemonStage(
       )
     }
 
-    if (isExpanded2x2) {
-      Surface(
-        shape = RoundedCornerShape(9.dp),
-        color = Color(0xBB0B0C0E),
-        modifier = Modifier.align(Alignment.TopCenter).padding(top = 7.dp),
-      ) {
-        Text(
-          text = pokemon.nameRu.take(10).uppercase(),
-          fontFamily = MonoFontFamily,
-          fontSize = 8.sp,
-          fontWeight = FontWeight.Bold,
-          color = NothingChalk,
-          modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
-        )
-      }
-    }
-
     val bottomBadge: String? =
       when {
         isWild -> "ЛОВИ!"

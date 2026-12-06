@@ -23,7 +23,6 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
@@ -37,7 +36,6 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import com.example.MainActivity
 import com.example.R
 import com.example.data.local.WidgetSuiteRepository
 import com.example.data.model.PokeGameCatalog
@@ -189,10 +187,8 @@ class PokeCatchWidget : GlanceAppWidget() {
     provideContent {
       GlanceTheme {
         PokeCatchWidgetContent(
-          context = context,
           state = state,
           condition = condition,
-          activeDex = activeDex,
           stageRemoteViews = stageRemoteViews,
         )
       }
@@ -249,24 +245,16 @@ class PokeCatchWidget : GlanceAppWidget() {
 
 @Composable
 private fun PokeCatchWidgetContent(
-  context: Context,
   state: PokeGameState,
   condition: PokemonConditionSnapshot,
-  activeDex: Int,
   stageRemoteViews: RemoteViews,
 ) {
   val size = LocalSize.current
   val circleSize = minOf(size.width, size.height)
   val isExpanded2x2 = circleSize >= 105.dp
 
-  val pokemon = PokeGameCatalog.findByDex(activeDex)
   val isWild = state.wildSpawnDexNumber != null
   val isJustCaught = state.justCaughtDexNumber != null
-
-  val launchAppIntent =
-    Intent(context, MainActivity::class.java).apply {
-      putExtra("open_tab", if (condition.evolutionReadyCount > 0) "evolution" else "companion")
-    }
 
   val tapReactionAction = actionRunCallback<PokeTapWidgetAction>()
 
@@ -333,35 +321,6 @@ private fun PokeCatchWidgetContent(
                   color = ColorProvider(pillFg),
                   fontFamily = FontFamily.Monospace,
                   fontSize = if (isExpanded2x2) 9.sp else 8.sp,
-                  fontWeight = FontWeight.Bold,
-                ),
-            )
-          }
-        }
-      }
-
-      // On 2x2 circular widget, also provide a small top-rim Pokédex shortcut without hurting tap reaction
-      if (isExpanded2x2) {
-        Box(
-          modifier = GlanceModifier.fillMaxSize().padding(top = 7.dp),
-          contentAlignment = Alignment.TopCenter,
-        ) {
-          Box(
-            modifier =
-              GlanceModifier
-                .background(ColorProvider(Color(0xBB0B0C0E)))
-                .cornerRadius(9.dp)
-                .padding(horizontal = 7.dp, vertical = 1.dp)
-                .clickable(actionStartActivity(launchAppIntent)),
-          ) {
-            Text(
-              text = pokemon.nameRu.take(10).uppercase(),
-              maxLines = 1,
-              style =
-                TextStyle(
-                  color = ColorProvider(Color(0xFFF3F3F1)),
-                  fontFamily = FontFamily.Monospace,
-                  fontSize = 8.sp,
                   fontWeight = FontWeight.Bold,
                 ),
             )
