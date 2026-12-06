@@ -29,15 +29,9 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
-import androidx.glance.layout.width
 import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
@@ -48,12 +42,32 @@ import com.example.R
 import com.example.data.local.WidgetSuiteRepository
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokeGameState
+import com.example.data.model.PokemonConditionSnapshot
+import com.example.services.DeviceBatteryReader
+import com.example.services.EvolutionNotificationHelper
 import com.example.services.PokemonSpriteService
 import com.example.services.WidgetBitmapHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class PokeCatchWidgetReceiver : GlanceAppWidgetReceiver() {
   override val glanceAppWidget: GlanceAppWidget = PokeCatchWidget()
+
+  override fun onReceive(context: Context, intent: Intent) {
+    super.onReceive(context, intent)
+    if (
+      intent.action == Intent.ACTION_POWER_CONNECTED ||
+        intent.action == Intent.ACTION_POWER_DISCONNECTED
+    ) {
+      val pending = goAsync()
+      CoroutineScope(Dispatchers.IO).launch {
+        runCatching { WidgetUpdateCoordinator.updatePokeWidget(context) }
+        pending.finish()
+      }
+    }
+  }
 }
 
 class PokeTapWidgetAction : ActionCallback {
@@ -62,47 +76,55 @@ class PokeTapWidgetAction : ActionCallback {
     glanceId: GlanceId,
     parameters: ActionParameters,
   ) {
-    val mode = parameters[KEY_MODE] ?: "tap"
     val repo = WidgetSuiteRepository(context)
     val spriteService = PokemonSpriteService(context)
-
     val before = repo.getPokeGameState()
-    if (mode == "pin_caught" && before.justCaughtDexNumber != null) {
-      val pinned = repo.updatePokeGame { PokeGameCatalog.setScreensaverPokemon(it, it.justCaughtDexNumber ?: it.screensaverDexNumber) }
-      spriteService.ensureSpriteCached(pinned.screensaverDexNumber)
-      WidgetUpdateCoordinator.updatePokeWidget(context)
-      return
-    }
 
-    if (before.wildSpawnDexNumber != null) {
-      // Catch in 1 tap -> show caught banner briefly -> auto return to animated screensaver!
-      val caughtState = repo.updatePokeGame { PokeGameCatalog.catchWildPokemon(it) }
-      caughtState.justCaughtDexNumber?.let { spriteService.ensureSpriteCached(it) }
-      WidgetUpdateCoordinator.updatePokeWidget(context)
+    when {
+      before.wildSpawnDexNumber != null -> {
+        // 1-tap wild catch directly on the circular widget
+        val caughtState = repo.updatePokeGame { PokeGameCatalog.catchWildPokemon(it) }
+        caughtState.justCaughtDexNumber?.let { spriteService.ensureSpriteCached(it) }
+        WidgetUpdateCoordinator.updatePokeWidget(context)
 
-      delay(2_200L)
-      val restored =
-        repo.updatePokeGame { cur ->
-          if (cur.justCaughtDexNumber == caughtState.justCaughtDexNumber) {
-            PokeGameCatalog.acknowledgeCaught(cur)
-          } else {
-            cur
+        delay(2_200L)
+        val restored =
+          repo.updatePokeGame { cur ->
+            if (cur.justCaughtDexNumber == caughtState.justCaughtDexNumber) {
+              PokeGameCatalog.acknowledgeCaught(cur)
+            } else {
+              cur
+            }
           }
-        }
-      spriteService.ensureSpriteCached(restored.screensaverDexNumber)
-      WidgetUpdateCoordinator.updatePokeWidget(context)
-    } else if (before.justCaughtDexNumber != null) {
-      val restored = repo.updatePokeGame { PokeGameCatalog.acknowledgeCaught(it) }
-      spriteService.ensureSpriteCached(restored.screensaverDexNumber)
-      WidgetUpdateCoordinator.updatePokeWidget(context)
-    } else {
-      repo.updatePokeGame { PokeGameCatalog.maybeAutoSpawn(it) }
-      WidgetUpdateCoordinator.updatePokeWidget(context)
-    }
-  }
+        spriteService.ensureSpriteCached(restored.screensaverDexNumber)
+        WidgetUpdateCoordinator.updatePokeWidget(context)
+      }
 
-  companion object {
-    val KEY_MODE = ActionParameters.Key<String>("poke_tap_mode")
+      before.justCaughtDexNumber != null -> {
+        val restored = repo.updatePokeGame { PokeGameCatalog.acknowledgeCaught(it) }
+        spriteService.ensureSpriteCached(restored.screensaverDexNumber)
+        WidgetUpdateCoordinator.updatePokeWidget(context)
+      }
+
+      else -> {
+        // Interactive pet / tap reaction directly on the widget!
+        val reacted =
+          repo.updatePokeGame { cur ->
+            val reconciled = PokeGameCatalog.maybeAutoSpawn(cur)
+            PokeGameCatalog.reactToTapOrPet(reconciled)
+          }
+        spriteService.ensureSpriteCached(reacted.screensaverDexNumber)
+        WidgetUpdateCoordinator.updatePokeWidget(context)
+
+        // Return cleanly from temporary tap-reaction boost after 5.5s
+        val tapStamp = reacted.lastTapReactionAtMillis
+        delay(PokeGameCatalog.TAP_REACTION_DURATION_MS + 300L)
+        val latest = repo.getPokeGameState()
+        if (latest.lastTapReactionAtMillis == tapStamp) {
+          WidgetUpdateCoordinator.updatePokeWidget(context)
+        }
+      }
+    }
   }
 }
 
@@ -112,7 +134,30 @@ class PokeCatchWidget : GlanceAppWidget() {
 
   override suspend fun provideGlance(context: Context, id: GlanceId) {
     val repo = WidgetSuiteRepository(context)
+    val before = repo.getPokeGameState()
     val state = repo.updatePokeGame { PokeGameCatalog.maybeAutoSpawn(it) }
+
+    // Notify if a 24h evolution finished while idle
+    val oldIds = before.notifications.map { it.id }.toSet()
+    state.notifications
+      .filter { it.kind == "EVOLUTION" && !oldIds.contains(it.id) }
+      .forEach { note ->
+        EvolutionNotificationHelper.postEvolutionUnlockedNotification(
+          context = context,
+          title = note.title,
+          message = note.message,
+          dexNumber = note.dexNumber,
+        )
+      }
+
+    val battery = DeviceBatteryReader(context).readPhoneBattery()
+    val condition =
+      PokeGameCatalog.evaluateCondition(
+        state = state,
+        batteryPercent = battery.percent,
+        isCharging = battery.isCharging,
+        phoneTempCelsius = battery.tempCelsius,
+      )
 
     val activeDex =
       state.wildSpawnDexNumber
@@ -123,12 +168,14 @@ class PokeCatchWidget : GlanceAppWidget() {
     val spriteBmp = PokemonSpriteService(context).ensureSpriteCached(activeDex)
 
     val frames: List<Bitmap> =
-      WidgetBitmapHelper.renderPokemonAnimationFrames(
+      WidgetBitmapHelper.renderCircularPokemonFrames(
         pokemon = pokemon,
         spriteBitmap = spriteBmp,
         habitat = state.habitatTheme,
+        condition = condition,
         isWild = state.wildSpawnDexNumber != null,
-        frameSizePx = 96,
+        isJustCaught = state.justCaughtDexNumber != null,
+        frameSizePx = 88,
       )
 
     val stageRemoteViews =
@@ -144,6 +191,7 @@ class PokeCatchWidget : GlanceAppWidget() {
         PokeCatchWidgetContent(
           context = context,
           state = state,
+          condition = condition,
           activeDex = activeDex,
           stageRemoteViews = stageRemoteViews,
         )
@@ -159,18 +207,20 @@ class PokeCatchWidget : GlanceAppWidget() {
   ) {
     val fallback =
       RemoteViews(context.packageName, android.R.layout.simple_list_item_1).apply {
-        setTextViewText(android.R.id.text1, "POKEDEX 151")
+        setTextViewText(android.R.id.text1, "SOHO POKE")
       }
     AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, fallback)
   }
 
   companion object {
+    // Strictly resizable from 1x1 up to 2x2
     private val RESPONSIVE_BUCKETS =
       setOf(
-        DpSize(58.dp, 58.dp),   // True 1x1 cell
-        DpSize(110.dp, 110.dp), // 2x2
-        DpSize(240.dp, 110.dp), // 4x2
-        DpSize(240.dp, 200.dp), // 4x3+
+        DpSize(58.dp, 58.dp),   // 1x1
+        DpSize(110.dp, 58.dp),  // 2x1
+        DpSize(58.dp, 110.dp),  // 1x2
+        DpSize(110.dp, 110.dp), // 2x2 compact
+        DpSize(170.dp, 170.dp), // 2x2 full
       )
 
     private val FRAME_VIEW_IDS =
@@ -193,12 +243,6 @@ class PokeCatchWidget : GlanceAppWidget() {
         R.id.poke_frame_15,
         R.id.poke_frame_16,
         R.id.poke_frame_17,
-        R.id.poke_frame_18,
-        R.id.poke_frame_19,
-        R.id.poke_frame_20,
-        R.id.poke_frame_21,
-        R.id.poke_frame_22,
-        R.id.poke_frame_23,
       )
   }
 }
@@ -207,160 +251,121 @@ class PokeCatchWidget : GlanceAppWidget() {
 private fun PokeCatchWidgetContent(
   context: Context,
   state: PokeGameState,
+  condition: PokemonConditionSnapshot,
   activeDex: Int,
   stageRemoteViews: RemoteViews,
 ) {
   val size = LocalSize.current
-  val isTiny1x1 = size.width < 100.dp && size.height < 100.dp
-  val isCompact2x2 = !isTiny1x1 && size.width < 200.dp
+  val circleSize = minOf(size.width, size.height)
+  val isExpanded2x2 = circleSize >= 105.dp
+
   val pokemon = PokeGameCatalog.findByDex(activeDex)
   val isWild = state.wildSpawnDexNumber != null
   val isJustCaught = state.justCaughtDexNumber != null
 
   val launchAppIntent =
-    Intent(context, MainActivity::class.java).apply { putExtra("open_tab", "poke") }
-
-  // Wild/justCaught taps execute catch & return to screensaver; screensaver taps open Pokédex
-  val rootAction =
-    if (isWild || isJustCaught) {
-      actionRunCallback<PokeTapWidgetAction>(actionParametersOf(PokeTapWidgetAction.KEY_MODE to "tap"))
-    } else {
-      actionStartActivity(launchAppIntent)
+    Intent(context, MainActivity::class.java).apply {
+      putExtra("open_tab", if (condition.evolutionReadyCount > 0) "evolution" else "companion")
     }
 
-  if (isTiny1x1) {
+  val tapReactionAction = actionRunCallback<PokeTapWidgetAction>()
+
+  // Always a centered perfect circle from 1x1 to 2x2!
+  Box(
+    modifier = GlanceModifier.fillMaxSize(),
+    contentAlignment = Alignment.Center,
+  ) {
     Box(
       modifier =
         GlanceModifier
-          .fillMaxSize()
-          .background(ColorProvider(Color(0xFF0E0F11)))
-          .cornerRadius(22.dp)
-          .clickable(rootAction),
+          .size(circleSize)
+          .cornerRadius(circleSize / 2)
+          .clickable(tapReactionAction),
       contentAlignment = Alignment.Center,
     ) {
-      Box(modifier = GlanceModifier.fillMaxSize().padding(3.dp)) {
-        AndroidRemoteViews(remoteViews = stageRemoteViews, modifier = GlanceModifier.fillMaxSize())
-      }
-      if (isWild) {
-        Box(
-          modifier = GlanceModifier.fillMaxSize().padding(6.dp),
-          contentAlignment = Alignment.BottomCenter,
-        ) {
-          Box(
-            modifier =
-              GlanceModifier
-                .background(ColorProvider(Color(0xFFD71921)))
-                .cornerRadius(8.dp)
-                .padding(horizontal = 5.dp, vertical = 1.dp),
-          ) {
-            Text(
-              text = "ЛОВИ!",
-              style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 8.sp, fontWeight = FontWeight.Bold),
-            )
-          }
-        }
-      } else if (isJustCaught) {
-        Box(
-          modifier = GlanceModifier.fillMaxSize().padding(6.dp),
-          contentAlignment = Alignment.BottomCenter,
-        ) {
-          Box(
-            modifier =
-              GlanceModifier
-                .background(ColorProvider(Color(0xFFF3F3F1)))
-                .cornerRadius(8.dp)
-                .padding(horizontal = 5.dp, vertical = 1.dp),
-          ) {
-            Text(
-              text = "ПОЙМАН!",
-              style = TextStyle(color = ColorProvider(Color(0xFF0E0F11)), fontFamily = FontFamily.Monospace, fontSize = 8.sp, fontWeight = FontWeight.Bold),
-            )
-          }
-        }
-      }
-    }
-    return
-  }
-
-  Column(
-    modifier =
-      GlanceModifier
-        .fillMaxSize()
-        .background(ColorProvider(Color(0xFF0E0F11)))
-        .cornerRadius(24.dp)
-        .padding(10.dp)
-        .clickable(rootAction),
-  ) {
-    Row(
-      modifier = GlanceModifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Box(
-        modifier =
-          GlanceModifier
-            .size(7.dp)
-            .background(ColorProvider(if (isWild) Color(0xFFD71921) else Color(0xFFF3F3F1)))
-            .cornerRadius(4.dp),
-      ) {}
-      Spacer(modifier = GlanceModifier.width(5.dp))
-      Text(
-        text =
-          when {
-            isWild -> "WILD #${pokemon.dexNumber.toString().padStart(3, '0')}"
-            isJustCaught -> "CAUGHT!"
-            else -> "DEX ${state.caughtEntries.size}/151"
-          },
-        maxLines = 1,
-        modifier = GlanceModifier.defaultWeight(),
-        style = TextStyle(
-          color = ColorProvider(if (isWild) Color(0xFFD71921) else Color(0xFF9A9CA2)),
-          fontFamily = FontFamily.Monospace,
-          fontSize = 10.sp,
-          fontWeight = FontWeight.Bold,
-        ),
+      AndroidRemoteViews(
+        remoteViews = stageRemoteViews,
+        modifier = GlanceModifier.fillMaxSize(),
       )
-    }
 
-    Spacer(modifier = GlanceModifier.height(6.dp))
+      // Minimal bottom rim badge for wild catch, caught confirm, tap reaction, or ready evolution
+      val bottomPillText: String? =
+        when {
+          isWild -> "ЛОВИ!"
+          isJustCaught -> "ПОЙМАН!"
+          condition.isTapReactionActive -> "♥ ДРУЖБА"
+          condition.evolutionReadyCount > 0 -> "ЭВО!"
+          isExpanded2x2 -> "${condition.weather.condition.badge} ${condition.batteryPercent}%"
+          else -> null
+        }
 
-    Row(
-      modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Box(
-        modifier = GlanceModifier.size(if (isCompact2x2) 64.dp else 82.dp).cornerRadius(16.dp),
-      ) {
-        AndroidRemoteViews(remoteViews = stageRemoteViews, modifier = GlanceModifier.fillMaxSize())
+      if (bottomPillText != null) {
+        val pillBg =
+          when {
+            isWild -> Color(0xFFD71921)
+            isJustCaught -> Color(0xFFF3F3F1)
+            condition.evolutionReadyCount > 0 -> Color(0xFFF5B400)
+            condition.isTapReactionActive -> Color(0xFFFF3B5C)
+            else -> Color(0xCC0B0C0E)
+          }
+        val pillFg =
+          when {
+            isJustCaught || condition.evolutionReadyCount > 0 -> Color(0xFF0E0F11)
+            else -> Color(0xFFF3F3F1)
+          }
+
+        Box(
+          modifier = GlanceModifier.fillMaxSize().padding(bottom = if (isExpanded2x2) 8.dp else 4.dp),
+          contentAlignment = Alignment.BottomCenter,
+        ) {
+          Box(
+            modifier =
+              GlanceModifier
+                .background(ColorProvider(pillBg))
+                .cornerRadius(10.dp)
+                .padding(horizontal = if (isExpanded2x2) 8.dp else 5.dp, vertical = 2.dp),
+          ) {
+            Text(
+              text = bottomPillText,
+              maxLines = 1,
+              style =
+                TextStyle(
+                  color = ColorProvider(pillFg),
+                  fontFamily = FontFamily.Monospace,
+                  fontSize = if (isExpanded2x2) 9.sp else 8.sp,
+                  fontWeight = FontWeight.Bold,
+                ),
+            )
+          }
+        }
       }
-      if (!isCompact2x2) {
-        Spacer(modifier = GlanceModifier.width(10.dp))
-        Column(modifier = GlanceModifier.defaultWeight()) {
-          Text(
-            text = pokemon.nameRu.uppercase(),
-            maxLines = 1,
-            style = TextStyle(color = ColorProvider(Color(0xFFF3F3F1)), fontFamily = FontFamily.Monospace, fontSize = 14.sp, fontWeight = FontWeight.Bold),
-          )
-          Text(
-            text = "#${pokemon.dexNumber.toString().padStart(3, '0')} · ${pokemon.type.label.uppercase()}",
-            maxLines = 1,
-            style = TextStyle(color = ColorProvider(Color(0xFF9A9CA2)), fontFamily = FontFamily.Monospace, fontSize = 10.sp),
-          )
-          Spacer(modifier = GlanceModifier.height(4.dp))
-          Text(
-            text =
-              when {
-                isWild -> "НАЖМИ, ЧТОБЫ ПОЙМАТЬ"
-                isJustCaught -> "ПОЙМАН! ВОЗВРАТ..."
-                else -> "ЖИВОЙ СКРИНСЕЙВЕР · LV.${state.trainerLevel}"
-              },
-            maxLines = 2,
-            style = TextStyle(
-              color = ColorProvider(if (isWild) Color(0xFFD71921) else Color(0xFFF3F3F1)),
-              fontFamily = FontFamily.Monospace,
-              fontSize = 10.sp,
-              fontWeight = FontWeight.Bold,
-            ),
-          )
+
+      // On 2x2 circular widget, also provide a small top-rim Pokédex shortcut without hurting tap reaction
+      if (isExpanded2x2) {
+        Box(
+          modifier = GlanceModifier.fillMaxSize().padding(top = 7.dp),
+          contentAlignment = Alignment.TopCenter,
+        ) {
+          Box(
+            modifier =
+              GlanceModifier
+                .background(ColorProvider(Color(0xBB0B0C0E)))
+                .cornerRadius(9.dp)
+                .padding(horizontal = 7.dp, vertical = 1.dp)
+                .clickable(actionStartActivity(launchAppIntent)),
+          ) {
+            Text(
+              text = pokemon.nameRu.take(10).uppercase(),
+              maxLines = 1,
+              style =
+                TextStyle(
+                  color = ColorProvider(Color(0xFFF3F3F1)),
+                  fontFamily = FontFamily.Monospace,
+                  fontSize = 8.sp,
+                  fontWeight = FontWeight.Bold,
+                ),
+            )
+          }
         }
       }
     }

@@ -8,42 +8,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.data.local.WidgetSuiteRepository
 import com.example.data.model.PokeGameCatalog
-import com.example.data.model.RotationInterval
 import com.example.widgets.WidgetUpdateCoordinator
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
-
-class PhotoRotationWorker(
-  appContext: Context,
-  params: WorkerParameters,
-) : CoroutineWorker(appContext, params) {
-  override suspend fun doWork(): Result {
-    val repo = WidgetSuiteRepository(applicationContext)
-    val syncService = PhotoCloudSyncService(applicationContext)
-    val current = repo.getPhotoFrameState()
-    if (current.photos.isEmpty()) return Result.success()
-
-    val refreshedCount = syncService.refreshCloudPhotos(current.photos)
-
-    repo.updatePhotoFrame { state ->
-      if (state.photos.isEmpty()) return@updatePhotoFrame state
-      val nextIdx =
-        if (state.shuffle && state.photos.size > 1) {
-          val candidates = state.photos.indices.filter { it != state.currentIndex }
-          candidates[Random.nextInt(candidates.size)]
-        } else {
-          (state.currentIndex + 1) % state.photos.size
-        }
-      state.copy(
-        currentIndex = nextIdx,
-        lastRotatedAt = System.currentTimeMillis(),
-        cloudSyncStatus = if (refreshedCount > 0) "Облако синхр. ($refreshedCount)" else state.cloudSyncStatus,
-      )
-    }
-    WidgetUpdateCoordinator.updatePhotoFrameWidget(applicationContext)
-    return Result.success()
-  }
-}
 
 class WidgetTelemetrySyncWorker(
   appContext: Context,
@@ -51,49 +17,43 @@ class WidgetTelemetrySyncWorker(
 ) : CoroutineWorker(appContext, params) {
   override suspend fun doWork(): Result {
     val repo = WidgetSuiteRepository(applicationContext)
+    val weatherService = WeatherService(applicationContext)
 
-    val batterySnapshot = DeviceBatteryReader(applicationContext).readAllDevices()
-    repo.mergeBatteryDevices(
-      freshDevices = batterySnapshot.devices,
-      bluetoothGranted = batterySnapshot.bluetoothGranted,
-      phoneTempCelsius = batterySnapshot.phoneTempCelsius,
-    )
+    val currentWeather = repo.getPokeGameState().weather
+    val refreshedWeather = weatherService.refreshWeather(currentWeather)
 
-    val healthSnapshot = HealthConnectBridge(applicationContext).readFitbitAndHealthMetrics()
-    repo.updateHealthMetrics { healthSnapshot }
+    val beforeState = repo.getPokeGameState()
+    val updatedPoke =
+      repo.updatePokeGame { cur ->
+        val withWeather = cur.copy(weather = refreshedWeather)
+        PokeGameCatalog.maybeAutoSpawn(withWeather)
+      }
 
-    MediaControlBridge(applicationContext).syncActiveMediaSession()
+    // Fire system notification for newly unlocked 24h evolutions!
+    val oldNotifIds = beforeState.notifications.map { it.id }.toSet()
+    updatedPoke.notifications
+      .filter { it.kind == "EVOLUTION" && !oldNotifIds.contains(it.id) }
+      .forEach { note ->
+        EvolutionNotificationHelper.postEvolutionUnlockedNotification(
+          context = applicationContext,
+          title = note.title,
+          message = note.message,
+          dexNumber = note.dexNumber,
+        )
+      }
 
-    // Occasional wild Gen-1 Pokemon spawn on the 1x1 widget!
-    val updatedPoke = repo.updatePokeGame { PokeGameCatalog.maybeAutoSpawn(it) }
     val spriteTarget = updatedPoke.wildSpawnDexNumber ?: updatedPoke.screensaverDexNumber
-    PokemonSpriteService(applicationContext).ensureSpriteCached(spriteTarget)
+    val spriteService = PokemonSpriteService(applicationContext)
+    spriteService.ensureSpriteCached(spriteTarget)
+    updatedPoke.pendingEvolutionRevealDex?.let { spriteService.ensureSpriteCached(it) }
 
-    WidgetUpdateCoordinator.updateAllWidgets(applicationContext)
+    WidgetUpdateCoordinator.updatePokeWidget(applicationContext)
     return Result.success()
   }
 }
 
 object WidgetWorkScheduler {
-  private const val PHOTO_ROTATION_WORK = "pixel_widgets_photo_rotation"
-  private const val TELEMETRY_SYNC_WORK = "pixel_widgets_telemetry_sync"
-
-  fun schedulePhotoRotation(context: Context, interval: RotationInterval) {
-    val wm = WorkManager.getInstance(context)
-    if (interval == RotationInterval.MANUAL || interval.minutes <= 0L) {
-      wm.cancelUniqueWork(PHOTO_ROTATION_WORK)
-      return
-    }
-    val minutes = interval.minutes.coerceAtLeast(15L)
-    val request =
-      PeriodicWorkRequestBuilder<PhotoRotationWorker>(minutes, TimeUnit.MINUTES)
-        .build()
-    wm.enqueueUniquePeriodicWork(
-      PHOTO_ROTATION_WORK,
-      ExistingPeriodicWorkPolicy.UPDATE,
-      request,
-    )
-  }
+  private const val TELEMETRY_SYNC_WORK = "soho_poke_telemetry_sync"
 
   fun ensureTelemetrySync(context: Context) {
     val request =

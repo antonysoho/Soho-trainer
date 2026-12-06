@@ -1,6 +1,6 @@
 {
-  "name": "Pixel Widgets",
-  "description": "Extended Material You Pixel widget suite featuring a scheduled Photo Frame with cloud links, multi-device Battery monitor, Media & Spotify player, Health Connect Fitbit metrics, and a Pocket-Monster catching mini-game widget.",
+  "name": "Soho pokemon trainer",
+  "description": "Collectible Gen-1 Pokémon companion game & interactive circular home-screen widget (1x1 to 2x2) reacting to time of day, battery level, live weather, taps, and 24-hour real-time evolution.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

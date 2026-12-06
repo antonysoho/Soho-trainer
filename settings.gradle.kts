@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Pixel Widgets"
+rootProject.name = "Soho pokemon trainer"
 
 include(":app")

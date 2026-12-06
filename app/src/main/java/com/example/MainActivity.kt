@@ -7,31 +7,36 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.CatchingPokemon
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.rounded.CatchingPokemon
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -41,17 +46,19 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -59,30 +66,31 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.data.model.PhotoSourceType
+import com.example.data.model.PokeGameCatalog
+import com.example.services.WeatherService
 import com.example.ui.PixelWidgetsViewModel
-import com.example.ui.screens.BatteryMediaScreen
-import com.example.ui.screens.HealthFitbitScreen
-import com.example.ui.screens.NothingExtrasScreen
-import com.example.ui.screens.PhotoFrameScreen
+import com.example.ui.screens.CompanionScreen
+import com.example.ui.screens.EvolutionLabScreen
 import com.example.ui.screens.PokeDexGameScreen
-import com.example.ui.screens.StudioHubScreen
+import com.example.ui.screens.PokemonSpriteThumb
+import com.example.ui.screens.TrainerActivityScreen
+import com.example.ui.theme.NothingChalk
+import com.example.ui.theme.NothingRed
 import com.example.ui.theme.PixelWidgetsTheme
 import kotlinx.serialization.Serializable
 
-@Serializable data object RouteStudio
-@Serializable data object RoutePhotos
-@Serializable data object RouteDevices
-@Serializable data object RouteHealth
-@Serializable data object RoutePoke
-@Serializable data object RouteNothing
+@Serializable data object RouteCompanion
+@Serializable data object RoutePokedex
+@Serializable data object RouteEvolution
+@Serializable data object RouteActivity
 
-private data class NavTabItem(
+private data class TrainerNavTab(
   val route: Any,
   val key: String,
   val label: String,
   val selectedIcon: ImageVector,
   val unselectedIcon: ImageVector,
+  val badgeCount: Int = 0,
 )
 
 class MainActivity : ComponentActivity() {
@@ -94,38 +102,33 @@ class MainActivity : ComponentActivity() {
     val startTab = intent?.getStringExtra("open_tab")
     setContent {
       PixelWidgetsTheme {
-        PixelWidgetsRoot(viewModel = viewModel, initialTabKey = startTab)
+        SohoPokemonTrainerRoot(viewModel = viewModel, initialTabKey = startTab)
       }
     }
   }
 
   override fun onResume() {
     super.onResume()
-    viewModel.refreshAllTelemetry()
+    viewModel.refreshAll()
+    viewModel.refreshNotificationPermissionState()
   }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PixelWidgetsRoot(
+private fun SohoPokemonTrainerRoot(
   viewModel: PixelWidgetsViewModel,
   initialTabKey: String?,
 ) {
   val navController = rememberNavController()
+  val context = LocalContext.current
   val snackbarHostState = remember { SnackbarHostState() }
 
-  val previewSize by viewModel.previewSize.collectAsStateWithLifecycle()
-  val photoState by viewModel.photoState.collectAsStateWithLifecycle()
-  val batteryState by viewModel.batteryState.collectAsStateWithLifecycle()
-  val mediaState by viewModel.mediaState.collectAsStateWithLifecycle()
-  val healthState by viewModel.healthState.collectAsStateWithLifecycle()
   val pokeState by viewModel.pokeState.collectAsStateWithLifecycle()
-  val notesState by viewModel.notesState.collectAsStateWithLifecycle()
-  val progressState by viewModel.progressState.collectAsStateWithLifecycle()
-  val quickState by viewModel.quickState.collectAsStateWithLifecycle()
-  val clockState by viewModel.clockState.collectAsStateWithLifecycle()
+  val condition by viewModel.conditionSnapshot.collectAsStateWithLifecycle()
   val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
   val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+  val hasNotificationPermission by viewModel.hasNotificationPermission.collectAsStateWithLifecycle()
 
   LaunchedEffect(statusBanner) {
     statusBanner?.let { msg ->
@@ -134,27 +137,29 @@ private fun PixelWidgetsRoot(
     }
   }
 
-  val tabs =
-    remember {
-      listOf(
-        NavTabItem(RouteStudio, "studio", "Студия", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
-        NavTabItem(RoutePhotos, "photos", "Фото", Icons.Rounded.PhotoLibrary, Icons.Outlined.PhotoLibrary),
-        NavTabItem(RouteDevices, "devices", "Медиа", Icons.Rounded.BatteryChargingFull, Icons.Outlined.BatteryChargingFull),
-        NavTabItem(RouteHealth, "health", "Fitbit", Icons.Rounded.Favorite, Icons.Outlined.FavoriteBorder),
-        NavTabItem(RoutePoke, "poke", "Поке", Icons.Rounded.CatchingPokemon, Icons.Outlined.CatchingPokemon),
-        NavTabItem(RouteNothing, "nothing", "Nothing", Icons.Rounded.Widgets, Icons.Outlined.Widgets),
-      )
+  val unreadNotifCount = pokeState.notifications.count { !it.isRead }
+  val claimableQuests =
+    remember(pokeState) {
+      PokeGameCatalog.buildDailyQuests(pokeState).count { !it.claimed && it.progress >= it.target }
     }
+  val activityBadge = unreadNotifCount + claimableQuests
+  val evolutionBadge = pokeState.activeEvolutions.size
+
+  val tabs =
+    listOf(
+      TrainerNavTab(RouteCompanion, "companion", "Напарник", Icons.Rounded.CatchingPokemon, Icons.Outlined.CatchingPokemon),
+      TrainerNavTab(RoutePokedex, "pokedex", "Покедекс", Icons.Rounded.GridView, Icons.Outlined.GridView),
+      TrainerNavTab(RouteEvolution, "evolution", "Эволюция", Icons.Rounded.Science, Icons.Outlined.Science, evolutionBadge),
+      TrainerNavTab(RouteActivity, "activity", "Журнал", Icons.Rounded.Notifications, Icons.Outlined.Notifications, activityBadge),
+    )
 
   val navigateToTabKey: (String) -> Unit = { key ->
     val targetRoute: Any =
       when (key) {
-        "photos" -> RoutePhotos
-        "devices", "battery", "media" -> RouteDevices
-        "health" -> RouteHealth
-        "poke" -> RoutePoke
-        "nothing" -> RouteNothing
-        else -> RouteStudio
+        "pokedex", "poke" -> RoutePokedex
+        "evolution" -> RouteEvolution
+        "activity" -> RouteActivity
+        else -> RouteCompanion
       }
     navController.navigate(targetRoute) {
       popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -169,24 +174,16 @@ private fun PixelWidgetsRoot(
     }
   }
 
-  val galleryPickerLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxItems = 12)) { uris ->
-      viewModel.importGalleryPhotos(uris, PhotoSourceType.LOCAL_GALLERY)
+  val locationPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      if (granted) {
+        viewModel.fetchWeatherByGps()
+      }
     }
 
-  val cloudDocLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-      viewModel.importGalleryPhotos(uris, PhotoSourceType.CLOUD_DOCUMENT)
-    }
-
-  val bluetoothPermissionLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
-      viewModel.refreshBattery()
-    }
-
-  val healthPermissionLauncher =
-    rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
-      viewModel.refreshHealth()
+  val notificationPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+      viewModel.refreshNotificationPermissionState()
     }
 
   val backStackEntry by navController.currentBackStackEntryAsState()
@@ -202,11 +199,26 @@ private fun PixelWidgetsRoot(
         CenterAlignedTopAppBar(
           title = {
             Text(
-              text = "NOTHING // PIXEL WIDGETS",
+              text = "SOHO POKEMON TRAINER",
               style = MaterialTheme.typography.titleLarge,
               fontWeight = FontWeight.Bold,
             )
-          }
+          },
+          actions = {
+            IconButton(onClick = { navigateToTabKey("activity") }) {
+              BadgedBox(
+                badge = {
+                  if (activityBadge > 0) {
+                    Badge(containerColor = NothingRed, contentColor = NothingChalk) {
+                      Text(activityBadge.toString())
+                    }
+                  }
+                }
+              ) {
+                Icon(Icons.Rounded.Notifications, contentDescription = "Уведомления и задания")
+              }
+            }
+          },
         )
       },
       bottomBar = {
@@ -218,10 +230,20 @@ private fun PixelWidgetsRoot(
                 selected = selected,
                 onClick = { navigateToTabKey(tab.key) },
                 icon = {
-                  Icon(
-                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                    contentDescription = tab.label,
-                  )
+                  BadgedBox(
+                    badge = {
+                      if (tab.badgeCount > 0) {
+                        Badge(containerColor = NothingRed, contentColor = NothingChalk) {
+                          Text(tab.badgeCount.toString())
+                        }
+                      }
+                    }
+                  ) {
+                    Icon(
+                      imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                      contentDescription = tab.label,
+                    )
+                  }
                 },
                 label = { Text(tab.label, maxLines = 1, softWrap = false, fontSize = 10.sp) },
                 modifier = Modifier.testTag("nav_${tab.key}"),
@@ -240,10 +262,20 @@ private fun PixelWidgetsRoot(
                 selected = selected,
                 onClick = { navigateToTabKey(tab.key) },
                 icon = {
-                  Icon(
-                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                    contentDescription = tab.label,
-                  )
+                  BadgedBox(
+                    badge = {
+                      if (tab.badgeCount > 0) {
+                        Badge(containerColor = NothingRed, contentColor = NothingChalk) {
+                          Text(tab.badgeCount.toString())
+                        }
+                      }
+                    }
+                  ) {
+                    Icon(
+                      imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                      contentDescription = tab.label,
+                    )
+                  }
                 },
                 label = { Text(tab.label) },
                 modifier = Modifier.testTag("rail_${tab.key}"),
@@ -254,126 +286,103 @@ private fun PixelWidgetsRoot(
 
         NavHost(
           navController = navController,
-          startDestination = RouteStudio,
+          startDestination = RouteCompanion,
           modifier = Modifier.weight(1f).fillMaxSize(),
         ) {
-          composable<RouteStudio> {
-            StudioHubScreen(
-              previewSize = previewSize,
-              photoState = photoState,
-              batteryState = batteryState,
-              mediaState = mediaState,
-              healthState = healthState,
-              pokeState = pokeState,
-              clockState = clockState,
-              notesState = notesState,
-              progressState = progressState,
-              quickState = quickState,
-              onSelectPreviewSize = viewModel::setPreviewSize,
-              onPinWidget = viewModel::pinWidgetToHomeScreen,
-              onNavigateTab = navigateToTabKey,
-              onStepPhoto = viewModel::stepPhoto,
-              onMediaPlayPause = viewModel::mediaPlayPause,
-              onMediaPrev = viewModel::mediaPrevious,
-              onMediaNext = viewModel::mediaNext,
-              onPokeTap = viewModel::pokeWidgetTap,
-              onToggleNote = viewModel::toggleNothingNote,
-              onCycleProgressMode = viewModel::cycleNothingProgressMode,
-            )
-          }
-
-          composable<RoutePhotos> {
-            PhotoFrameScreen(
-              state = photoState,
+          composable<RouteCompanion> {
+            CompanionScreen(
+              state = pokeState,
+              condition = condition,
               isBusy = isBusy,
-              onPickGallery = {
-                galleryPickerLauncher.launch(
-                  PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
-              },
-              onPickCloudDrive = {
-                cloudDocLauncher.launch(arrayOf("image/*"))
-              },
-              onAddCloudUrl = viewModel::importCloudUrl,
-              onSyncCloudNow = viewModel::syncCloudPhotosNow,
-              onSelectInterval = viewModel::setRotationInterval,
-              onToggleShuffle = viewModel::setShuffle,
-              onSelectStyle = viewModel::setFrameStyle,
-              onSelectPhotoIndex = viewModel::selectPhotoIndex,
-              onRemovePhoto = viewModel::removePhoto,
-            )
-          }
-
-          composable<RouteDevices> {
-            BatteryMediaScreen(
-              batteryState = batteryState,
-              mediaState = mediaState,
-              isBusy = isBusy,
-              onRequestBluetoothPermission = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                  bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+              onTapStage = viewModel::tapCompanionOrCatch,
+              onPinCircularWidget = viewModel::pinCircularWidgetToHomeScreen,
+              onFeedRazzBerry = { viewModel.feedBerry(useRazz = true) },
+              onFeedPinapBerry = { viewModel.feedBerry(useRazz = false) },
+              onSelectHabitat = viewModel::setHabitat,
+              onRefreshWeather = { viewModel.refreshWeather(silent = false) },
+              onSearchCityWeather = viewModel::searchCityWeather,
+              onUseGpsWeather = {
+                if (WeatherService(context).hasCoarseLocationPermission()) {
+                  viewModel.fetchWeatherByGps()
                 } else {
-                  viewModel.refreshBattery()
+                  locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                 }
               },
-              onRefreshBattery = viewModel::refreshBattery,
-              onToggleDevicePinned = viewModel::toggleDevicePinned,
-              onChangeDeviceCategory = viewModel::updateDeviceCategory,
-              onOpenNotificationAccess = viewModel::openNotificationAccessSettings,
-              onRefreshMedia = viewModel::refreshMedia,
-              onPlayPause = viewModel::mediaPlayPause,
-              onNext = viewModel::mediaNext,
-              onPrev = viewModel::mediaPrevious,
-              onAddSpotifyPlaylist = viewModel::addSpotifyPlaylist,
-              onLaunchPlaylist = viewModel::launchSpotifyPlaylist,
-              onTogglePlaylistPinned = viewModel::togglePlaylistPinned,
+              onOpenEvolutionTab = { navigateToTabKey("evolution") },
             )
           }
 
-          composable<RouteHealth> {
-            HealthFitbitScreen(
-              state = healthState,
-              onConnectPermissions = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                  healthPermissionLauncher.launch(viewModel.healthBridge.requiredPermissions)
-                } else {
-                  viewModel.refreshHealth()
-                }
-              },
-              onRefreshHealth = viewModel::refreshHealth,
-              onOpenFitbit = viewModel::openFitbitApp,
-              onOpenHealthConnect = viewModel::openHealthConnect,
-            )
-          }
-
-          composable<RoutePoke> {
+          composable<RoutePokedex> {
             PokeDexGameScreen(
               state = pokeState,
-              onCatchWild = viewModel::pokeCatchWild,
-              onAcknowledgeCaught = viewModel::pokeAcknowledgeCaught,
-              onSetScreensaver = viewModel::pokeSetScreensaver,
-              onSelectHabitat = viewModel::pokeSetHabitat,
+              onSetScreensaver = viewModel::setScreensaver,
+              onStartEvolution = viewModel::startEvolution,
             )
           }
 
-          composable<RouteNothing> {
-            NothingExtrasScreen(
-              clockState = clockState,
-              notesState = notesState,
-              progressState = progressState,
-              quickState = quickState,
-              onUpdateClock = viewModel::updateClockSettings,
-              onToggleNote = viewModel::toggleNothingNote,
-              onAddNote = viewModel::addNothingNote,
-              onDeleteNote = viewModel::deleteNothingNote,
-              onSelectProgressMode = viewModel::setNothingProgressMode,
-              onUpdateCustomProgress = viewModel::updateCustomProgress,
-              onToggleQuickAction = viewModel::toggleQuickAction,
-              onPinWidget = viewModel::pinWidgetToHomeScreen,
+          composable<RouteEvolution> {
+            EvolutionLabScreen(
+              state = pokeState,
+              onStartEvolution = viewModel::startEvolution,
+              onAccelerateEvolution = viewModel::accelerateEvolution,
+              onReconcileNow = viewModel::reconcileEvolutionsAndSpawns,
+            )
+          }
+
+          composable<RouteActivity> {
+            TrainerActivityScreen(
+              state = pokeState,
+              hasNotificationPermission = hasNotificationPermission,
+              onRequestNotificationPermission = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                  notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+              },
+              onClaimQuest = viewModel::claimQuest,
+              onMarkAllRead = viewModel::markAllNotificationsRead,
+              onSetScreensaver = viewModel::setScreensaver,
             )
           }
         }
       }
     }
+  }
+
+  // Celebratory In-App Notification Dialog whenever a 24h evolution unlocks a new form!
+  pokeState.pendingEvolutionRevealDex?.let { newDex ->
+    val evolved = PokeGameCatalog.findByDex(newDex)
+    AlertDialog(
+      onDismissRequest = viewModel::dismissEvolutionReveal,
+      title = { Text("Эволюция открыла новую форму!", fontWeight = FontWeight.Bold) },
+      text = {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+          PokemonSpriteThumb(newDex, 92)
+          Spacer(modifier = Modifier.height(10.dp))
+          Text(
+            text = "#${newDex.toString().padStart(3, '0')} ${evolved.nameRu}",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+          )
+          Spacer(modifier = Modifier.height(4.dp))
+          Text(
+            text = "24-часовая эволюция успешно завершилась! Теперь эту форму можно вывести на круглый скринсейвер.",
+            style = MaterialTheme.typography.bodyMedium,
+          )
+        }
+      },
+      confirmButton = {
+        Button(
+          onClick = { viewModel.setScreensaver(newDex) },
+          colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
+        ) {
+          Text("На скринсейвер")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = viewModel::dismissEvolutionReveal) {
+          Text("Отлично")
+        }
+      },
+    )
   }
 }

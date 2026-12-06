@@ -3,12 +3,10 @@ package com.example
 import android.app.Application
 import androidx.work.Configuration
 import androidx.work.WorkManager
-import com.example.data.local.WidgetSuiteRepository
 import com.example.services.WidgetWorkScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class PixelWidgetsApp : Application(), Configuration.Provider {
@@ -25,8 +23,6 @@ class PixelWidgetsApp : Application(), Configuration.Provider {
           WorkManager.initialize(this@PixelWidgetsApp, workManagerConfiguration)
         }
         WidgetWorkScheduler.ensureTelemetrySync(this@PixelWidgetsApp)
-        val photoState = WidgetSuiteRepository(this@PixelWidgetsApp).photoFrameFlow.first()
-        WidgetWorkScheduler.schedulePhotoRotation(this@PixelWidgetsApp, photoState.interval)
       }
     }
   }
