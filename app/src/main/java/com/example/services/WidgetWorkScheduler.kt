@@ -6,8 +6,10 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.example.PixelWidgetsApp
 import com.example.data.local.WidgetSuiteRepository
 import com.example.data.model.PokeGameCatalog
+import com.example.data.model.WeatherCondition
 import com.example.widgets.WidgetUpdateCoordinator
 import java.util.concurrent.TimeUnit
 
@@ -18,18 +20,45 @@ class WidgetTelemetrySyncWorker(
   override suspend fun doWork(): Result {
     val repo = WidgetSuiteRepository(applicationContext)
     val weatherService = WeatherService(applicationContext)
+    val spriteService = PokemonSpriteService(applicationContext)
 
-    val currentWeather = repo.getPokeGameState().weather
-    val refreshedWeather = weatherService.refreshWeather(currentWeather)
+    // Pre-cache a batch of wild stage-1 sprites so spawns never show fallback graphics
+    spriteService.precacheStage1Batch(10)
+    val cachedPool = spriteService.cachedStage1DexPool()
 
     val beforeState = repo.getPokeGameState()
+    val refreshedWeather = weatherService.refreshWeather(beforeState.weather)
+    val isMusicPlaying = PixelWidgetsApp.isDeviceMusicPlaying(applicationContext)
+    val battery = DeviceBatteryReader(applicationContext).readPhoneBattery()
+
     val updatedPoke =
       repo.updatePokeGame { cur ->
-        val withWeather = cur.copy(weather = refreshedWeather)
-        PokeGameCatalog.maybeAutoSpawn(withWeather)
+        var next = cur.copy(weather = refreshedWeather)
+        next = PokeGameCatalog.maybeAutoSpawn(next, cachedDexPool = cachedPool)
+
+        val cond =
+          PokeGameCatalog.evaluateCondition(
+            state = next,
+            batteryPercent = battery.percent,
+            isCharging = battery.isCharging,
+            phoneTempCelsius = battery.tempCelsius,
+            isMusicPlaying = isMusicPlaying,
+          )
+        if (isMusicPlaying) {
+          next = next.copy(musicDanceSeenCount = next.musicDanceSeenCount + 1)
+        }
+        if (cond.isNightSleep || cond.isColdWeather || refreshedWeather.condition != WeatherCondition.CLOUDY) {
+          next = next.copy(weatherReactionSeenCount = next.weatherReactionSeenCount + 1)
+        }
+        PokeGameCatalog.evaluateAchievements(next)
       }
 
-    // Fire system notification for newly unlocked 24h evolutions!
+    // Guarantee active sprite is downloaded even if newly spawned
+    val spriteTarget = updatedPoke.wildSpawnDexNumber ?: updatedPoke.screensaverDexNumber
+    spriteService.ensureSpriteCached(spriteTarget)
+    updatedPoke.pendingEvolutionRevealDex?.let { spriteService.ensureSpriteCached(it) }
+
+    // Fire system notification for newly unlocked 24h evolutions
     val oldNotifIds = beforeState.notifications.map { it.id }.toSet()
     updatedPoke.notifications
       .filter { it.kind == "EVOLUTION" && !oldNotifIds.contains(it.id) }
@@ -41,11 +70,6 @@ class WidgetTelemetrySyncWorker(
           dexNumber = note.dexNumber,
         )
       }
-
-    val spriteTarget = updatedPoke.wildSpawnDexNumber ?: updatedPoke.screensaverDexNumber
-    val spriteService = PokemonSpriteService(applicationContext)
-    spriteService.ensureSpriteCached(spriteTarget)
-    updatedPoke.pendingEvolutionRevealDex?.let { spriteService.ensureSpriteCached(it) }
 
     WidgetUpdateCoordinator.updatePokeWidget(applicationContext)
     return Result.success()

@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material3.Button
@@ -33,7 +32,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,7 +64,6 @@ import kotlinx.coroutines.delay
 fun EvolutionLabScreen(
   state: PokeGameState,
   onStartEvolution: (fromDex: Int, toDex: Int) -> Unit,
-  onAccelerateEvolution: (taskId: String) -> Unit,
   onReconcileNow: () -> Unit,
 ) {
   var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -111,22 +108,10 @@ fun EvolutionLabScreen(
           }
           Spacer(modifier = Modifier.height(8.dp))
           Text(
-            text = "Покемонов 2-й и 3-й стадии нельзя поймать в дикой природе — только эволюция через 24 часа реального времени.",
+            text = "Покемонов 2-й и 3-й стадии нельзя поймать в дикой природе — только честная эволюция за 24 часа реального времени без конфет.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
-          Spacer(modifier = Modifier.height(8.dp))
-          Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-          ) {
-            Text(
-              text = "Редкие конфеты в рюкзаке: ${state.inventory.rareCandies} (ускоряют камеру на -2 часа)",
-              style = MaterialTheme.typography.labelLarge,
-              fontWeight = FontWeight.Bold,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            )
-          }
         }
       }
     }
@@ -144,8 +129,6 @@ fun EvolutionLabScreen(
         ActiveEvolutionCard(
           task = task,
           nowMillis = nowMillis,
-          rareCandyCount = state.inventory.rareCandies,
-          onAccelerate = { onAccelerateEvolution(task.id) },
           onClaimReady = onReconcileNow,
           modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
         )
@@ -178,13 +161,8 @@ fun EvolutionLabScreen(
       }
     } else {
       items(evolvableOwned, key = { it.dexNumber }) { poke ->
-        val root = PokeGameCatalog.familyRootDex(poke.dexNumber)
-        val candies = state.speciesCandies[root] ?: 0
-        val cost = PokeGameCatalog.evolutionCandyCost(poke)
         ReadyToEvolveCard(
           fromPokemon = poke,
-          candiesOwned = candies,
-          candyCost = cost,
           onStart = { toDex -> onStartEvolution(poke.dexNumber, toDex) },
           modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
         )
@@ -197,8 +175,6 @@ fun EvolutionLabScreen(
 private fun ActiveEvolutionCard(
   task: EvolutionTask,
   nowMillis: Long,
-  rareCandyCount: Int,
-  onAccelerate: () -> Unit,
   onClaimReady: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -242,24 +218,14 @@ private fun ActiveEvolutionCard(
         color = if (isReady) Color(0xFFF5B400) else NothingRed,
         modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
       )
-      Spacer(modifier = Modifier.height(10.dp))
       if (isReady) {
+        Spacer(modifier = Modifier.height(10.dp))
         Button(
           onClick = onClaimReady,
           colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF5B400), contentColor = Color(0xFF0E0F11)),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Text("Открыть новую форму!")
-        }
-      } else {
-        OutlinedButton(
-          onClick = onAccelerate,
-          enabled = rareCandyCount > 0,
-          modifier = Modifier.fillMaxWidth().testTag("accelerate_evo_${task.id}"),
-        ) {
-          Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Ускорить на 2ч (Редкая конфета: $rareCandyCount)")
         }
       }
     }
@@ -269,8 +235,6 @@ private fun ActiveEvolutionCard(
 @Composable
 private fun ReadyToEvolveCard(
   fromPokemon: Gen1Pokemon,
-  candiesOwned: Int,
-  candyCost: Int,
   onStart: (Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -278,7 +242,6 @@ private fun ReadyToEvolveCard(
     mutableIntStateOf(fromPokemon.evolvesToDexes.first())
   }
   val targetPoke = PokeGameCatalog.findByDex(selectedTargetDex)
-  val canAfford = candiesOwned >= candyCost
 
   Surface(
     shape = RoundedCornerShape(20.dp),
@@ -295,9 +258,9 @@ private fun ReadyToEvolveCard(
         Column(modifier = Modifier.weight(1f)) {
           Text("${fromPokemon.nameRu} → ${targetPoke.nameRu}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
           Text(
-            text = "Конфеты: $candiesOwned / $candyCost · Длительность 24ч",
+            text = "Длительность: 24 часа реального времени",
             style = MaterialTheme.typography.labelMedium,
-            color = if (canAfford) MaterialTheme.colorScheme.onSurfaceVariant else NothingRed,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
@@ -323,11 +286,10 @@ private fun ReadyToEvolveCard(
       Spacer(modifier = Modifier.height(10.dp))
       Button(
         onClick = { onStart(selectedTargetDex) },
-        enabled = canAfford,
         colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
         modifier = Modifier.fillMaxWidth().testTag("start_evo_${fromPokemon.dexNumber}"),
       ) {
-        Text(if (canAfford) "Запустить эволюцию (24ч)" else "Недостаточно конфет ($candiesOwned/$candyCost)")
+        Text("Запустить эволюцию (24ч)")
       }
     }
   }

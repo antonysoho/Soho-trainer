@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Soho pokemon trainer"
+rootProject.name = "Soho pokemon"
 
 include(":app")

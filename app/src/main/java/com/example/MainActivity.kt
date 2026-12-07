@@ -1,6 +1,8 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -21,10 +23,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CatchingPokemon
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.rounded.CatchingPokemon
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Science
@@ -102,7 +105,7 @@ class MainActivity : ComponentActivity() {
     val startTab = intent?.getStringExtra("open_tab")
     setContent {
       PixelWidgetsTheme {
-        SohoPokemonTrainerRoot(viewModel = viewModel, initialTabKey = startTab)
+        SohoPokemonRoot(viewModel = viewModel, initialTabKey = startTab)
       }
     }
   }
@@ -116,7 +119,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SohoPokemonTrainerRoot(
+private fun SohoPokemonRoot(
   viewModel: PixelWidgetsViewModel,
   initialTabKey: String?,
 ) {
@@ -138,11 +141,7 @@ private fun SohoPokemonTrainerRoot(
   }
 
   val unreadNotifCount = pokeState.notifications.count { !it.isRead }
-  val claimableQuests =
-    remember(pokeState) {
-      PokeGameCatalog.buildDailyQuests(pokeState).count { !it.claimed && it.progress >= it.target }
-    }
-  val activityBadge = unreadNotifCount + claimableQuests
+  val activityBadge = unreadNotifCount + pokeState.pendingSpecialVariantTokens
   val evolutionBadge = pokeState.activeEvolutions.size
 
   val tabs =
@@ -150,7 +149,7 @@ private fun SohoPokemonTrainerRoot(
       TrainerNavTab(RouteCompanion, "companion", "Напарник", Icons.Rounded.CatchingPokemon, Icons.Outlined.CatchingPokemon),
       TrainerNavTab(RoutePokedex, "pokedex", "Покедекс", Icons.Rounded.GridView, Icons.Outlined.GridView),
       TrainerNavTab(RouteEvolution, "evolution", "Эволюция", Icons.Rounded.Science, Icons.Outlined.Science, evolutionBadge),
-      TrainerNavTab(RouteActivity, "activity", "Журнал", Icons.Rounded.Notifications, Icons.Outlined.Notifications, activityBadge),
+      TrainerNavTab(RouteActivity, "activity", "Награды", Icons.Rounded.EmojiEvents, Icons.Outlined.EmojiEvents, activityBadge),
     )
 
   val navigateToTabKey: (String) -> Unit = { key ->
@@ -186,6 +185,27 @@ private fun SohoPokemonTrainerRoot(
       viewModel.refreshNotificationPermissionState()
     }
 
+  val exportBackupLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+      if (uri != null) {
+        viewModel.exportBackup(uri)
+      }
+    }
+
+  val importBackupLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+      if (uri != null) {
+        viewModel.importBackup(uri)
+      }
+    }
+
+  val openCreatorInstagram: () -> Unit = {
+    runCatching {
+      val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/antony.soho/"))
+      context.startActivity(intent)
+    }
+  }
+
   val backStackEntry by navController.currentBackStackEntryAsState()
   val currentDestination = backStackEntry?.destination
 
@@ -199,7 +219,7 @@ private fun SohoPokemonTrainerRoot(
         CenterAlignedTopAppBar(
           title = {
             Text(
-              text = "SOHO POKEMON TRAINER",
+              text = "SOHO POKEMON",
               style = MaterialTheme.typography.titleLarge,
               fontWeight = FontWeight.Bold,
             )
@@ -215,7 +235,7 @@ private fun SohoPokemonTrainerRoot(
                   }
                 }
               ) {
-                Icon(Icons.Rounded.Notifications, contentDescription = "Уведомления и задания")
+                Icon(Icons.Rounded.Notifications, contentDescription = "Уведомления и награды")
               }
             }
           },
@@ -296,9 +316,8 @@ private fun SohoPokemonTrainerRoot(
               isBusy = isBusy,
               onTapStage = viewModel::tapCompanionOrCatch,
               onPinCircularWidget = viewModel::pinCircularWidgetToHomeScreen,
-              onFeedRazzBerry = { viewModel.feedBerry(useRazz = true) },
-              onFeedPinapBerry = { viewModel.feedBerry(useRazz = false) },
               onSelectHabitat = viewModel::setHabitat,
+              onEquipHat = viewModel::equipHat,
               onRefreshWeather = { viewModel.refreshWeather(silent = false) },
               onSearchCityWeather = viewModel::searchCityWeather,
               onUseGpsWeather = {
@@ -309,14 +328,17 @@ private fun SohoPokemonTrainerRoot(
                 }
               },
               onOpenEvolutionTab = { navigateToTabKey("evolution") },
+              onOpenAchievementsTab = { navigateToTabKey("activity") },
             )
           }
 
           composable<RoutePokedex> {
             PokeDexGameScreen(
               state = pokeState,
+              condition = condition,
               onSetScreensaver = viewModel::setScreensaver,
               onStartEvolution = viewModel::startEvolution,
+              onApplyAura = viewModel::applySpecialAura,
             )
           }
 
@@ -324,7 +346,6 @@ private fun SohoPokemonTrainerRoot(
             EvolutionLabScreen(
               state = pokeState,
               onStartEvolution = viewModel::startEvolution,
-              onAccelerateEvolution = viewModel::accelerateEvolution,
               onReconcileNow = viewModel::reconcileEvolutionsAndSpawns,
             )
           }
@@ -338,9 +359,12 @@ private fun SohoPokemonTrainerRoot(
                   notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
               },
-              onClaimQuest = viewModel::claimQuest,
+              onApplySpecialAura = viewModel::applySpecialAura,
               onMarkAllRead = viewModel::markAllNotificationsRead,
               onSetScreensaver = viewModel::setScreensaver,
+              onExportBackup = { exportBackupLauncher.launch("soho-pokemon-backup.json") },
+              onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+              onOpenInstagram = openCreatorInstagram,
             )
           }
         }
@@ -348,7 +372,6 @@ private fun SohoPokemonTrainerRoot(
     }
   }
 
-  // Celebratory In-App Notification Dialog whenever a 24h evolution unlocks a new form!
   pokeState.pendingEvolutionRevealDex?.let { newDex ->
     val evolved = PokeGameCatalog.findByDex(newDex)
     AlertDialog(

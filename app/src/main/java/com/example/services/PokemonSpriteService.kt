@@ -3,6 +3,7 @@ package com.example.services
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.example.data.model.PokeGameCatalog
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,18 @@ class PokemonSpriteService(private val context: Context) {
 
   fun spriteFile(dexNumber: Int): File = File(spriteDir(), "pokemon_$dexNumber.png")
 
+  fun isSpriteCached(dexNumber: Int): Boolean {
+    val file = spriteFile(dexNumber)
+    return file.exists() && file.length() >= 128L
+  }
+
+  fun cachedStage1DexPool(): Set<Int> =
+    PokeGameCatalog.wildSpawnableList
+      .asSequence()
+      .map { it.dexNumber }
+      .filter { isSpriteCached(it) }
+      .toSet()
+
   fun loadCachedSpriteBitmap(dexNumber: Int): Bitmap? {
     val file = spriteFile(dexNumber)
     if (!file.exists() || file.length() < 64L) return null
@@ -29,21 +42,47 @@ class PokemonSpriteService(private val context: Context) {
     withContext(Dispatchers.IO) {
       loadCachedSpriteBitmap(dexNumber)?.let { return@withContext it }
 
-      val url =
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/$dexNumber.png"
-      val req = Request.Builder().url(url).header("User-Agent", "SohoPokemonTrainer/1.0").build()
-      runCatching {
-        client.newCall(req).execute().use { resp ->
-          if (!resp.isSuccessful) return@runCatching null
-          val bytes = resp.body?.bytes() ?: return@runCatching null
-          val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
-          val outFile = spriteFile(dexNumber)
-          FileOutputStream(outFile).use { fos ->
-            raw.compress(Bitmap.CompressFormat.PNG, 100, fos)
-          }
-          trimTransparentBounds(raw)
+      val candidateUrls =
+        listOf(
+          "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/$dexNumber.png",
+          "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/$dexNumber.png",
+          "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/$dexNumber.png",
+        )
+
+      for (url in candidateUrls) {
+        val req = Request.Builder().url(url).header("User-Agent", "SohoPokemon/2.0").build()
+        val fetched =
+          runCatching {
+            client.newCall(req).execute().use { resp ->
+              if (!resp.isSuccessful) return@runCatching null
+              val bytes = resp.body?.bytes() ?: return@runCatching null
+              val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
+              val outFile = spriteFile(dexNumber)
+              FileOutputStream(outFile).use { fos ->
+                raw.compress(Bitmap.CompressFormat.PNG, 100, fos)
+              }
+              trimTransparentBounds(raw)
+            }
+          }.getOrNull()
+        if (fetched != null) {
+          return@withContext fetched
         }
-      }.getOrNull()
+      }
+      null
+    }
+
+  suspend fun precacheStage1Batch(limit: Int = 18) =
+    withContext(Dispatchers.IO) {
+      val missing =
+        PokeGameCatalog.wildSpawnableList
+          .map { it.dexNumber }
+          .filterNot { isSpriteCached(it) }
+          .shuffled()
+          .take(limit)
+
+      missing.forEach { dex ->
+        ensureSpriteCached(dex)
+      }
     }
 
   companion object {

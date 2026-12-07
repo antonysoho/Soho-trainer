@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Soho pokemon trainer</string>
+    <string name="app_name">Soho pokemon</string>
     <string name="widget_poke_label">Soho Poké-Виджет</string>
-    <string name="widget_poke_desc">Круглый интерактивный поке-виджет (1×1 — 2×2): погода, заряд, сон и эволюция</string>
+    <string name="widget_poke_desc">Круглый интерактивный поке-виджет (1×1 — 2×2): погода, музыка, батарея, сон и эволюция</string>
 </resources>

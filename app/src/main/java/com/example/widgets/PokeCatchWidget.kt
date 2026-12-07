@@ -15,7 +15,6 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
@@ -36,10 +35,12 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import com.example.PixelWidgetsApp
 import com.example.R
 import com.example.data.local.WidgetSuiteRepository
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokeGameState
+import com.example.data.model.PokemonAura
 import com.example.data.model.PokemonConditionSnapshot
 import com.example.services.DeviceBatteryReader
 import com.example.services.EvolutionNotificationHelper
@@ -78,49 +79,27 @@ class PokeTapWidgetAction : ActionCallback {
     val spriteService = PokemonSpriteService(context)
     val before = repo.getPokeGameState()
 
-    when {
-      before.wildSpawnDexNumber != null -> {
-        // 1-tap wild catch directly on the circular widget
-        val caughtState = repo.updatePokeGame { PokeGameCatalog.catchWildPokemon(it) }
-        caughtState.justCaughtDexNumber?.let { spriteService.ensureSpriteCached(it) }
-        WidgetUpdateCoordinator.updatePokeWidget(context)
-
-        delay(2_200L)
-        val restored =
-          repo.updatePokeGame { cur ->
-            if (cur.justCaughtDexNumber == caughtState.justCaughtDexNumber) {
-              PokeGameCatalog.acknowledgeCaught(cur)
-            } else {
-              cur
-            }
-          }
-        spriteService.ensureSpriteCached(restored.screensaverDexNumber)
-        WidgetUpdateCoordinator.updatePokeWidget(context)
-      }
-
-      before.justCaughtDexNumber != null -> {
-        val restored = repo.updatePokeGame { PokeGameCatalog.acknowledgeCaught(it) }
-        spriteService.ensureSpriteCached(restored.screensaverDexNumber)
-        WidgetUpdateCoordinator.updatePokeWidget(context)
-      }
-
-      else -> {
-        // Interactive pet / tap reaction directly on the widget!
-        val reacted =
-          repo.updatePokeGame { cur ->
-            val reconciled = PokeGameCatalog.maybeAutoSpawn(cur)
-            PokeGameCatalog.reactToTapOrPet(reconciled)
-          }
-        spriteService.ensureSpriteCached(reacted.screensaverDexNumber)
-        WidgetUpdateCoordinator.updatePokeWidget(context)
-
-        // Return cleanly from temporary tap-reaction boost after 5.5s
-        val tapStamp = reacted.lastTapReactionAtMillis
-        delay(PokeGameCatalog.TAP_REACTION_DURATION_MS + 300L)
-        val latest = repo.getPokeGameState()
-        if (latest.lastTapReactionAtMillis == tapStamp) {
-          WidgetUpdateCoordinator.updatePokeWidget(context)
+    if (before.wildSpawnDexNumber != null) {
+      // 1-tap wild catch -> IMMEDIATELY return to the screensaver Pokémon!
+      val caughtState = repo.updatePokeGame { PokeGameCatalog.catchWildPokemon(it) }
+      spriteService.ensureSpriteCached(caughtState.screensaverDexNumber)
+      WidgetUpdateCoordinator.updatePokeWidget(context)
+    } else {
+      // Playful tap reaction directly on the screensaver widget
+      val cachedPool = spriteService.cachedStage1DexPool()
+      val reacted =
+        repo.updatePokeGame { cur ->
+          val reconciled = PokeGameCatalog.maybeAutoSpawn(cur, cachedDexPool = cachedPool)
+          PokeGameCatalog.reactToWidgetTap(reconciled)
         }
+      spriteService.ensureSpriteCached(reacted.wildSpawnDexNumber ?: reacted.screensaverDexNumber)
+      WidgetUpdateCoordinator.updatePokeWidget(context)
+
+      val tapStamp = reacted.lastTapReactionAtMillis
+      delay(PokeGameCatalog.TAP_REACTION_DURATION_MS + 300L)
+      val latest = repo.getPokeGameState()
+      if (latest.lastTapReactionAtMillis == tapStamp) {
+        WidgetUpdateCoordinator.updatePokeWidget(context)
       }
     }
   }
@@ -132,8 +111,10 @@ class PokeCatchWidget : GlanceAppWidget() {
 
   override suspend fun provideGlance(context: Context, id: GlanceId) {
     val repo = WidgetSuiteRepository(context)
+    val spriteService = PokemonSpriteService(context)
     val before = repo.getPokeGameState()
-    val state = repo.updatePokeGame { PokeGameCatalog.maybeAutoSpawn(it) }
+    val cachedPool = spriteService.cachedStage1DexPool()
+    val state = repo.updatePokeGame { PokeGameCatalog.maybeAutoSpawn(it, cachedDexPool = cachedPool) }
 
     // Notify if a 24h evolution finished while idle
     val oldIds = before.notifications.map { it.id }.toSet()
@@ -149,21 +130,26 @@ class PokeCatchWidget : GlanceAppWidget() {
       }
 
     val battery = DeviceBatteryReader(context).readPhoneBattery()
+    val isMusicPlaying = PixelWidgetsApp.isDeviceMusicPlaying(context)
     val condition =
       PokeGameCatalog.evaluateCondition(
         state = state,
         batteryPercent = battery.percent,
         isCharging = battery.isCharging,
         phoneTempCelsius = battery.tempCelsius,
+        isMusicPlaying = isMusicPlaying,
       )
 
-    val activeDex =
-      state.wildSpawnDexNumber
-        ?: state.justCaughtDexNumber
-        ?: state.screensaverDexNumber
-
+    val isWild = state.wildSpawnDexNumber != null
+    val activeDex = state.wildSpawnDexNumber ?: state.screensaverDexNumber
     val pokemon = PokeGameCatalog.findByDex(activeDex)
-    val spriteBmp = PokemonSpriteService(context).ensureSpriteCached(activeDex)
+
+    // Ensure the real portrait sprite is loaded before rendering frames
+    val spriteBmp = spriteService.ensureSpriteCached(activeDex)
+
+    val aura =
+      if (isWild) PokemonAura.NONE
+      else state.caughtEntries[activeDex]?.specialAura ?: PokemonAura.NONE
 
     val frames: List<Bitmap> =
       WidgetBitmapHelper.renderCircularPokemonFrames(
@@ -171,9 +157,10 @@ class PokeCatchWidget : GlanceAppWidget() {
         spriteBitmap = spriteBmp,
         habitat = state.habitatTheme,
         condition = condition,
-        isWild = state.wildSpawnDexNumber != null,
-        isJustCaught = state.justCaughtDexNumber != null,
-        frameSizePx = 88,
+        aura = aura,
+        hat = state.equippedHat,
+        isWild = isWild,
+        frameSizePx = 80,
       )
 
     val stageRemoteViews =
@@ -209,14 +196,13 @@ class PokeCatchWidget : GlanceAppWidget() {
   }
 
   companion object {
-    // Strictly resizable from 1x1 up to 2x2
     private val RESPONSIVE_BUCKETS =
       setOf(
-        DpSize(58.dp, 58.dp),   // 1x1
-        DpSize(110.dp, 58.dp),  // 2x1
-        DpSize(58.dp, 110.dp),  // 1x2
-        DpSize(110.dp, 110.dp), // 2x2 compact
-        DpSize(170.dp, 170.dp), // 2x2 full
+        DpSize(58.dp, 58.dp),
+        DpSize(110.dp, 58.dp),
+        DpSize(58.dp, 110.dp),
+        DpSize(110.dp, 110.dp),
+        DpSize(170.dp, 170.dp),
       )
 
     private val FRAME_VIEW_IDS =
@@ -239,6 +225,12 @@ class PokeCatchWidget : GlanceAppWidget() {
         R.id.poke_frame_15,
         R.id.poke_frame_16,
         R.id.poke_frame_17,
+        R.id.poke_frame_18,
+        R.id.poke_frame_19,
+        R.id.poke_frame_20,
+        R.id.poke_frame_21,
+        R.id.poke_frame_22,
+        R.id.poke_frame_23,
       )
   }
 }
@@ -254,11 +246,9 @@ private fun PokeCatchWidgetContent(
   val isExpanded2x2 = circleSize >= 105.dp
 
   val isWild = state.wildSpawnDexNumber != null
-  val isJustCaught = state.justCaughtDexNumber != null
-
   val tapReactionAction = actionRunCallback<PokeTapWidgetAction>()
 
-  // Always a centered perfect circle from 1x1 to 2x2!
+  // Always a centered perfect circle from 1x1 to 2x2 without displaying Pokémon name
   Box(
     modifier = GlanceModifier.fillMaxSize(),
     contentAlignment = Alignment.Center,
@@ -276,13 +266,12 @@ private fun PokeCatchWidgetContent(
         modifier = GlanceModifier.fillMaxSize(),
       )
 
-      // Minimal bottom rim badge for wild catch, caught confirm, tap reaction, or ready evolution
       val bottomPillText: String? =
         when {
           isWild -> "ЛОВИ!"
-          isJustCaught -> "ПОЙМАН!"
-          condition.isTapReactionActive -> "♥ ДРУЖБА"
+          condition.isTapReactionActive -> "♥ РАД!"
           condition.evolutionReadyCount > 0 -> "ЭВО!"
+          condition.isMusicPlaying -> "♪ ${condition.batteryPercent}%"
           isExpanded2x2 -> "${condition.weather.condition.badge} ${condition.batteryPercent}%"
           else -> null
         }
@@ -291,14 +280,13 @@ private fun PokeCatchWidgetContent(
         val pillBg =
           when {
             isWild -> Color(0xFFD71921)
-            isJustCaught -> Color(0xFFF3F3F1)
             condition.evolutionReadyCount > 0 -> Color(0xFFF5B400)
             condition.isTapReactionActive -> Color(0xFFFF3B5C)
             else -> Color(0xCC0B0C0E)
           }
         val pillFg =
           when {
-            isJustCaught || condition.evolutionReadyCount > 0 -> Color(0xFF0E0F11)
+            condition.evolutionReadyCount > 0 -> Color(0xFF0E0F11)
             else -> Color(0xFFF3F3F1)
           }
 

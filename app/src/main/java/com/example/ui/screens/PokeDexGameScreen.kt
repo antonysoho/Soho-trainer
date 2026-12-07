@@ -24,6 +24,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Star
@@ -58,9 +62,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.model.CreatureRarity
 import com.example.data.model.Gen1Pokemon
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokeGameState
+import com.example.data.model.PokemonAura
+import com.example.data.model.PokemonConditionSnapshot
 import com.example.services.PokemonSpriteService
 import com.example.ui.theme.NothingChalk
 import com.example.ui.theme.NothingRed
@@ -69,6 +76,7 @@ private enum class PokedexFilter(val label: String) {
   ALL("Все 151"),
   CAUGHT("Открыты"),
   EVOLVABLE("К эволюции"),
+  RARE_PLUS("Редкие+"),
   EVO_ONLY("Только эвол."),
 }
 
@@ -76,14 +84,18 @@ private enum class PokedexFilter(val label: String) {
 @Composable
 fun PokeDexGameScreen(
   state: PokeGameState,
+  condition: PokemonConditionSnapshot,
   onSetScreensaver: (Int) -> Unit,
   onStartEvolution: (fromDex: Int, toDex: Int) -> Unit,
+  onApplyAura: (dexNumber: Int, aura: PokemonAura) -> Unit,
 ) {
   var query by remember { mutableStateOf("") }
   var filter by remember { mutableStateOf(PokedexFilter.ALL) }
   var inspectedPokemon by remember { mutableStateOf<Gen1Pokemon?>(null) }
+  var showGuide by remember { mutableStateOf(true) }
 
   val xpGoal = PokeGameCatalog.xpForNextLevel(state.trainerLevel)
+  val liveOdds = PokeGameCatalog.rarityOddsForScreenOffMinutes(condition.screenOffMinutes)
 
   val filteredList =
     remember(query, filter, state.caughtEntries) {
@@ -95,6 +107,10 @@ fun PokeDexGameScreen(
             PokedexFilter.ALL -> true
             PokedexFilter.CAUGHT -> unlocked
             PokedexFilter.EVOLVABLE -> unlocked && p.evolvesToDexes.isNotEmpty()
+            PokedexFilter.RARE_PLUS ->
+              p.rarity == CreatureRarity.RARE ||
+                p.rarity == CreatureRarity.EPIC ||
+                p.rarity == CreatureRarity.LEGENDARY
             PokedexFilter.EVO_ONLY -> !p.canCatchWild
           }
         val matchesQuery =
@@ -114,7 +130,7 @@ fun PokeDexGameScreen(
     verticalArrangement = Arrangement.spacedBy(12.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    // Trainer Summary Header
+    // 1. Trainer Summary Header
     item {
       Surface(
         shape = RoundedCornerShape(24.dp),
@@ -147,7 +163,7 @@ fun PokeDexGameScreen(
           )
           Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = "Опыт: ${state.trainerXp} / $xpGoal XP · Поймано: ${state.totalCaught} · Нажмите на карточку для эволюции или скринсейвера",
+            text = "Опыт: ${state.trainerXp} / $xpGoal XP · Всего поймано: ${state.totalCaught}",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -155,7 +171,91 @@ fun PokeDexGameScreen(
       }
     }
 
-    // Search & Filters
+    // 2. Instruction Guide: Rarity & Screen-Off & Evolution Rules
+    item {
+      Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp).clickable { showGuide = !showGuide },
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Info, contentDescription = null, tint = NothingRed)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "Инструкция: редкость и эволюция",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              modifier = Modifier.weight(1f),
+            )
+            Icon(
+              imageVector = if (showGuide) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+              contentDescription = null,
+            )
+          }
+
+          if (showGuide) {
+            Text(
+              text = "• Градация редкости как в сериале: чем дольше вы не включаете экран телефона (бездействуете), тем более редкий покемон появится на виджете!",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                  text = "Ваш текущий шанс спавна (пауза экрана: ${condition.screenOffMinutes} мин.):",
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = FontWeight.Bold,
+                )
+                Text(
+                  text = "Обычный ${liveOdds.commonPct}% · Необычный ${liveOdds.uncommonPct}% · Редкий ${liveOdds.rarePct}% · Эпич. ${liveOdds.epicPct}% · Легенд. ${liveOdds.legendaryPct}%",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = NothingRed,
+                  fontWeight = FontWeight.Bold,
+                )
+                Text(
+                  text = "0м → базовый шанс · 30м+ → больше Редких · 60м+ → Эпические · 120–180м+ → Легендарные (Артикуно, Запдос, Молтрес, Мьюту, Мью)!",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+            Row(
+              modifier = Modifier.horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              CreatureRarity.entries.forEach { r ->
+                Surface(
+                  shape = RoundedCornerShape(8.dp),
+                  color = Color(r.colorHex).copy(alpha = 0.16f),
+                  border = BorderStroke(1.dp, Color(r.colorHex)),
+                ) {
+                  Text(
+                    text = r.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(r.colorHex),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                  )
+                }
+              }
+            }
+            Text(
+              text = "• Покемоны 2-й и 3-й стадии не ловятся дикими — запускайте их 24-часовую эволюцию прямо из карточки покемона (бесплатно, без конфет).",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
+    }
+
+    // 3. Search & Filters
     item {
       Column(modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp)) {
         OutlinedTextField(
@@ -193,6 +293,7 @@ fun PokeDexGameScreen(
           PokedexGen1Card(
             pokemon = pokemon,
             caughtCount = caught?.caughtCount ?: 0,
+            specialAura = caught?.specialAura ?: PokemonAura.NONE,
             isScreensaver = state.screensaverDexNumber == pokemon.dexNumber,
             isEvolving = isEvolving,
             onClick = { inspectedPokemon = pokemon },
@@ -219,6 +320,10 @@ fun PokeDexGameScreen(
         onStartEvolution(detailPoke.dexNumber, targetDex)
         inspectedPokemon = null
       },
+      onApplyAura = { aura ->
+        onApplyAura(detailPoke.dexNumber, aura)
+        inspectedPokemon = null
+      },
     )
   }
 }
@@ -227,6 +332,7 @@ fun PokeDexGameScreen(
 private fun PokedexGen1Card(
   pokemon: Gen1Pokemon,
   caughtCount: Int,
+  specialAura: PokemonAura,
   isScreensaver: Boolean,
   isEvolving: Boolean,
   onClick: () -> Unit,
@@ -239,14 +345,21 @@ private fun PokedexGen1Card(
     if (cachedFile.exists()) cachedFile
     else "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${pokemon.dexNumber}.png"
 
+  val borderColor =
+    when {
+      isScreensaver -> NothingRed
+      specialAura != PokemonAura.NONE -> Color(specialAura.primaryHex)
+      else -> MaterialTheme.colorScheme.outline
+    }
+
   Surface(
     shape = RoundedCornerShape(18.dp),
     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    border = BorderStroke(if (isScreensaver) 2.dp else 1.dp, if (isScreensaver) NothingRed else MaterialTheme.colorScheme.outline),
+    border = BorderStroke(if (isScreensaver || specialAura != PokemonAura.NONE) 2.dp else 1.dp, borderColor),
     modifier =
       modifier
         .clickable(onClick = onClick)
-        .alpha(if (unlocked) 1f else 0.52f)
+        .alpha(if (unlocked) 1f else 0.54f)
         .testTag("pokedex_card_${pokemon.dexNumber}"),
   ) {
     Row(
@@ -261,11 +374,19 @@ private fun PokedexGen1Card(
       )
       Spacer(modifier = Modifier.width(8.dp))
       Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = "#${pokemon.dexNumber.toString().padStart(3, '0')}",
-          style = MaterialTheme.typography.labelSmall,
-          color = if (isScreensaver) NothingRed else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(
+            text = "#${pokemon.dexNumber.toString().padStart(3, '0')}",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isScreensaver) NothingRed else MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Box(
+            modifier =
+              Modifier
+                .size(6.dp)
+                .background(Color(pokemon.rarity.colorHex), CircleShape),
+          )
+        }
         Text(
           text = if (unlocked) pokemon.nameRu else pokemon.nameEn,
           style = MaterialTheme.typography.labelLarge,
@@ -277,17 +398,21 @@ private fun PokedexGen1Card(
           text =
             when {
               isScreensaver -> "★ Скринсейвер"
+              specialAura != PokemonAura.NONE -> "✦ ${specialAura.label}"
               isEvolving -> "⏳ Эволюция..."
-              unlocked -> "Открыт ×$caughtCount"
+              unlocked -> "${pokemon.rarity.label} ×$caughtCount"
               !pokemon.canCatchWild -> "Только эвол."
-              else -> pokemon.type.label
+              else -> pokemon.rarity.label
             },
           style = MaterialTheme.typography.labelSmall,
           color =
             when {
               isScreensaver || isEvolving -> NothingRed
-              else -> MaterialTheme.colorScheme.onSurfaceVariant
+              specialAura != PokemonAura.NONE -> Color(specialAura.primaryHex)
+              else -> Color(pokemon.rarity.colorHex)
             },
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
@@ -302,13 +427,11 @@ private fun PokemonDetailBottomSheet(
   onDismiss: () -> Unit,
   onSetScreensaver: () -> Unit,
   onStartEvolution: (Int) -> Unit,
+  onApplyAura: (PokemonAura) -> Unit,
 ) {
   val unlocked = state.caughtEntries.containsKey(pokemon.dexNumber)
   val entry = state.caughtEntries[pokemon.dexNumber]
   val family = remember(pokemon.dexNumber) { PokeGameCatalog.evolutionFamilyChain(pokemon.dexNumber) }
-  val root = PokeGameCatalog.familyRootDex(pokemon.dexNumber)
-  val candies = state.speciesCandies[root] ?: 0
-  val cost = PokeGameCatalog.evolutionCandyCost(pokemon)
   val isCurrentlyEvolving = state.activeEvolutions.any { it.fromDex == pokemon.dexNumber }
 
   var selectedBranch by remember(pokemon.dexNumber) {
@@ -329,14 +452,28 @@ private fun PokemonDetailBottomSheet(
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
           )
-          Text(
-            text = "${pokemon.nameEn} · ${pokemon.type.label} · Стадия ${pokemon.evolutionStage}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+              text = "${pokemon.nameEn} · ${pokemon.type.label} · Ст. ${pokemon.evolutionStage}",
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Surface(
+              shape = RoundedCornerShape(6.dp),
+              color = Color(pokemon.rarity.colorHex).copy(alpha = 0.2f),
+            ) {
+              Text(
+                text = pokemon.rarity.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(pokemon.rarity.colorHex),
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+              )
+            }
+          }
           if (!pokemon.canCatchWild) {
             Text(
-              text = "Нельзя поймать диким — открывается только эволюцией за 24ч",
+              text = "Нельзя поймать диким — только эволюция за 24ч",
               style = MaterialTheme.typography.labelMedium,
               color = NothingRed,
             )
@@ -373,11 +510,6 @@ private fun PokemonDetailBottomSheet(
       }
 
       if (unlocked && entry != null) {
-        Text(
-          text = "Дружба: ${entry.friendship}/100 · Конфет семьи: $candies",
-          style = MaterialTheme.typography.bodyMedium,
-        )
-
         Button(
           onClick = onSetScreensaver,
           colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
@@ -386,6 +518,44 @@ private fun PokemonDetailBottomSheet(
           Icon(Icons.Rounded.Star, contentDescription = null)
           Spacer(modifier = Modifier.width(6.dp))
           Text(if (state.screensaverDexNumber == pokemon.dexNumber) "Уже на скринсейвере" else "Вывести на скринсейвер")
+        }
+
+        // Special Variant Aura selection
+        val availableAuras = state.unlockedAuras.filter { it != PokemonAura.NONE }
+        val canApplyAura = availableAuras.isNotEmpty() && (state.pendingSpecialVariantTokens > 0 || entry.specialAura != PokemonAura.NONE)
+        if (canApplyAura) {
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text =
+                  if (entry.specialAura != PokemonAura.NONE) {
+                    "Особая аура (${entry.specialAura.label})"
+                  } else {
+                    "Наделить Особой Аурой (Токенов: ${state.pendingSpecialVariantTokens})"
+                  },
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+              )
+            }
+            Row(
+              modifier = Modifier.horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              availableAuras.forEach { aura ->
+                FilterChip(
+                  selected = entry.specialAura == aura,
+                  onClick = { onApplyAura(aura) },
+                  leadingIcon = {
+                    Box(modifier = Modifier.size(10.dp).background(Color(aura.primaryHex), CircleShape))
+                  },
+                  label = { Text(aura.label) },
+                  colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(aura.primaryHex), selectedLabelColor = Color(0xFF0E0F11)),
+                )
+              }
+            }
+          }
         }
 
         if (pokemon.evolvesToDexes.isNotEmpty() && !isCurrentlyEvolving) {
@@ -403,18 +573,11 @@ private fun PokemonDetailBottomSheet(
           }
           OutlinedButton(
             onClick = { onStartEvolution(selectedBranch) },
-            enabled = candies >= cost,
             modifier = Modifier.fillMaxWidth().testTag("sheet_start_evo_btn"),
           ) {
             Icon(Icons.Rounded.Science, contentDescription = null)
             Spacer(modifier = Modifier.width(6.dp))
-            Text(
-              if (candies >= cost) {
-                "Эволюционировать в ${PokeGameCatalog.findByDex(selectedBranch).nameRu} ($cost конф. · 24ч)"
-              } else {
-                "Для эволюции нужно $cost конфет (сейчас $candies)"
-              }
-            )
+            Text("Эволюционировать в ${PokeGameCatalog.findByDex(selectedBranch).nameRu} (24ч)")
           }
         }
       } else {
@@ -429,7 +592,7 @@ private fun PokemonDetailBottomSheet(
             Text(
               text =
                 if (pokemon.canCatchWild) {
-                  "Обитает в дикой природе. Поймайте на круглом виджете!"
+                  "Дикий покемон (${pokemon.rarity.label}). Для редких оставляйте экран телефона выключенным дольше!"
                 } else {
                   val pre = pokemon.evolvesFromDex?.let { PokeGameCatalog.findByDex(it).nameRu } ?: "базовой формы"
                   "Нельзя поймать! Эволюционируйте из $pre за 24 часа."

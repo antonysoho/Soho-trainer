@@ -31,7 +31,6 @@ class PokeGameCatalogTest {
     assertNotNull(spawned.wildSpawnDexNumber)
     assertTrue(spawned.wildSpawnDexNumber!! in 1..151)
     assertEquals(12345L, spawned.wildSpawnedAtMillis)
-    assertNull(spawned.justCaughtDexNumber)
     assertTrue(spawned.nextSpawnAtMillis >= 12345L + PokeGameCatalog.MIN_SPAWN_INTERVAL_MS)
   }
 
@@ -50,24 +49,14 @@ class PokeGameCatalogTest {
   }
 
   @Test
-  fun catchWildPokemon_catchesAndAutoReturnsToScreensaverAfterBannerExpires() {
-    val wild = PokeGameState(wildSpawnDexNumber = 150, wildSpawnedAtMillis = 1000L)
+  fun catchWildPokemon_immediatelyClearsWildSpawnAndReturnsToScreensaver() {
+    val wild = PokeGameState(screensaverDexNumber = 1, wildSpawnDexNumber = 150, wildSpawnedAtMillis = 1000L)
     val caught = PokeGameCatalog.catchWildPokemon(wild, nowMillis = 2000L)
 
     assertNull(caught.wildSpawnDexNumber)
-    assertEquals(150, caught.justCaughtDexNumber)
+    assertEquals(1, caught.screensaverDexNumber)
     assertEquals(2, caught.totalCaught)
     assertTrue(caught.caughtEntries.containsKey(150))
-
-    // Immediately after catch (< 3.5s) banner stays briefly
-    val duringBanner = PokeGameCatalog.maybeAutoSpawn(caught, nowMillis = 3000L)
-    assertEquals(150, duringBanner.justCaughtDexNumber)
-
-    // After banner duration expires, widget automatically reverts to screensaver!
-    val afterBanner = PokeGameCatalog.maybeAutoSpawn(caught, nowMillis = 6000L)
-    assertNull(afterBanner.justCaughtDexNumber)
-    assertNull(afterBanner.wildSpawnDexNumber)
-    assertEquals(1, afterBanner.screensaverDexNumber)
   }
 
   @Test
@@ -81,6 +70,5 @@ class PokeGameCatalogTest {
     val accepted = PokeGameCatalog.setScreensaverPokemon(caught, 6)
     assertEquals(6, accepted.screensaverDexNumber)
     assertNull(accepted.wildSpawnDexNumber)
-    assertNull(accepted.justCaughtDexNumber)
   }
 }

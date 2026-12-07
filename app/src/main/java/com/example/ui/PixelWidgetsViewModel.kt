@@ -3,14 +3,18 @@ package com.example.ui
 import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.PixelWidgetsApp
 import com.example.data.local.WidgetSuiteRepository
 import com.example.data.model.HabitatTheme
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokeGameState
+import com.example.data.model.PokemonAura
 import com.example.data.model.PokemonConditionSnapshot
+import com.example.data.model.PokemonHat
 import com.example.services.DeviceBatteryReader
 import com.example.services.EvolutionNotificationHelper
 import com.example.services.PhoneBatteryStatus
@@ -45,15 +49,17 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   private val _batteryStatus = MutableStateFlow(batteryReader.readPhoneBattery())
   val batteryStatus: StateFlow<PhoneBatteryStatus> = _batteryStatus.asStateFlow()
 
+  private val _isMusicPlaying = MutableStateFlow(PixelWidgetsApp.isDeviceMusicPlaying(appContext))
   private val _clockTickMillis = MutableStateFlow(System.currentTimeMillis())
 
   val conditionSnapshot: StateFlow<PokemonConditionSnapshot> =
-    combine(pokeState, _batteryStatus, _clockTickMillis) { state, bat, now ->
+    combine(pokeState, _batteryStatus, _isMusicPlaying, _clockTickMillis) { state, bat, music, now ->
       PokeGameCatalog.evaluateCondition(
         state = state,
         batteryPercent = bat.percent,
         isCharging = bat.isCharging,
         phoneTempCelsius = bat.tempCelsius,
+        isMusicPlaying = music,
         nowMillis = now,
       )
     }.stateIn(
@@ -65,6 +71,7 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
           batteryPercent = 80,
           isCharging = false,
           phoneTempCelsius = 28f,
+          isMusicPlaying = false,
         ),
     )
 
@@ -81,10 +88,24 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   init {
     refreshAll()
     viewModelScope.launch {
+      var prevMusic = _isMusicPlaying.value
       while (true) {
-        delay(2_000L)
+        delay(1_500L)
         _clockTickMillis.value = System.currentTimeMillis()
         _batteryStatus.value = batteryReader.readPhoneBattery()
+        val nowMusic = PixelWidgetsApp.isDeviceMusicPlaying(appContext)
+        _isMusicPlaying.value = nowMusic
+        if (nowMusic != prevMusic) {
+          prevMusic = nowMusic
+          if (nowMusic) {
+            repository.updatePokeGame { cur ->
+              PokeGameCatalog.evaluateAchievements(
+                cur.copy(musicDanceSeenCount = cur.musicDanceSeenCount + 1)
+              )
+            }
+          }
+          WidgetUpdateCoordinator.updatePokeWidget(appContext)
+        }
       }
     }
   }
@@ -99,6 +120,7 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
 
   fun refreshAll() {
     _batteryStatus.value = batteryReader.readPhoneBattery()
+    _isMusicPlaying.value = PixelWidgetsApp.isDeviceMusicPlaying(appContext)
     _clockTickMillis.value = System.currentTimeMillis()
     reconcileEvolutionsAndSpawns()
     refreshWeather(silent = true)
@@ -106,8 +128,10 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
 
   fun reconcileEvolutionsAndSpawns() {
     viewModelScope.launch {
+      spriteService.ensureSpriteCached(1)
+      val cachedPool = spriteService.cachedStage1DexPool()
       val before = repository.getPokeGameState()
-      val updated = repository.updatePokeGame { PokeGameCatalog.maybeAutoSpawn(it) }
+      val updated = repository.updatePokeGame { PokeGameCatalog.maybeAutoSpawn(it, cachedDexPool = cachedPool) }
       spriteService.ensureSpriteCached(updated.screensaverDexNumber)
       updated.wildSpawnDexNumber?.let { spriteService.ensureSpriteCached(it) }
       updated.pendingEvolutionRevealDex?.let { spriteService.ensureSpriteCached(it) }
@@ -131,57 +155,23 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   fun tapCompanionOrCatch() {
     viewModelScope.launch {
       val current = repository.getPokeGameState()
-      when {
-        current.wildSpawnDexNumber != null -> {
-          val caught = repository.updatePokeGame { PokeGameCatalog.catchWildPokemon(it) }
-          val dex = caught.justCaughtDexNumber ?: return@launch
-          spriteService.ensureSpriteCached(dex)
-          val poke = PokeGameCatalog.findByDex(dex)
-          _statusBanner.value = "Пойман #${dex.toString().padStart(3, '0')} ${poke.nameRu} (+конфеты)!"
-          WidgetUpdateCoordinator.updatePokeWidget(appContext)
-
-          delay(2_200L)
-          val restored =
-            repository.updatePokeGame { cur ->
-              if (cur.justCaughtDexNumber == dex) PokeGameCatalog.acknowledgeCaught(cur) else cur
-            }
-          spriteService.ensureSpriteCached(restored.screensaverDexNumber)
-          WidgetUpdateCoordinator.updatePokeWidget(appContext)
-        }
-
-        current.justCaughtDexNumber != null -> {
-          repository.updatePokeGame { PokeGameCatalog.acknowledgeCaught(it) }
-          WidgetUpdateCoordinator.updatePokeWidget(appContext)
-        }
-
-        else -> {
-          val reacted = repository.updatePokeGame { PokeGameCatalog.reactToTapOrPet(it) }
+      if (current.wildSpawnDexNumber != null) {
+        val caughtDex = current.wildSpawnDexNumber
+        val after = repository.updatePokeGame { PokeGameCatalog.catchWildPokemon(it) }
+        spriteService.ensureSpriteCached(after.screensaverDexNumber)
+        val poke = PokeGameCatalog.findByDex(caughtDex)
+        _statusBanner.value = "Пойман #${caughtDex.toString().padStart(3, '0')} ${poke.nameRu}!"
+        WidgetUpdateCoordinator.updatePokeWidget(appContext)
+      } else {
+        val reacted = repository.updatePokeGame { PokeGameCatalog.reactToWidgetTap(it) }
+        _clockTickMillis.value = System.currentTimeMillis()
+        WidgetUpdateCoordinator.updatePokeWidget(appContext)
+        val tapStamp = reacted.lastTapReactionAtMillis
+        delay(PokeGameCatalog.TAP_REACTION_DURATION_MS + 250L)
+        if (repository.getPokeGameState().lastTapReactionAtMillis == tapStamp) {
           _clockTickMillis.value = System.currentTimeMillis()
           WidgetUpdateCoordinator.updatePokeWidget(appContext)
-          val tapStamp = reacted.lastTapReactionAtMillis
-          delay(PokeGameCatalog.TAP_REACTION_DURATION_MS + 250L)
-          if (repository.getPokeGameState().lastTapReactionAtMillis == tapStamp) {
-            _clockTickMillis.value = System.currentTimeMillis()
-            WidgetUpdateCoordinator.updatePokeWidget(appContext)
-          }
         }
-      }
-    }
-  }
-
-  fun feedBerry(useRazz: Boolean) {
-    viewModelScope.launch {
-      val current = repository.getPokeGameState()
-      val res = PokeGameCatalog.feedBerry(current, useRazz)
-      res.onSuccess { next ->
-        repository.updatePokeGame { PokeGameCatalog.feedBerry(it, useRazz).getOrDefault(it) }
-        _clockTickMillis.value = System.currentTimeMillis()
-        _statusBanner.value =
-          if (useRazz) "Ягода Малина дана! +10 дружбы и выше шанс редкого спавна"
-          else "Ягода Пинап дана! +10 дружбы и +1 конфета напарника"
-        WidgetUpdateCoordinator.updatePokeWidget(appContext)
-      }.onFailure { err ->
-        _statusBanner.value = err.message
       }
     }
   }
@@ -206,6 +196,33 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
     }
   }
 
+  fun equipHat(hat: PokemonHat) {
+    viewModelScope.launch {
+      repository.setEquippedHat(hat)
+      WidgetUpdateCoordinator.updatePokeWidget(appContext)
+      _statusBanner.value =
+        if (hat == PokemonHat.NONE) "Шапка снята" else "Надета шапка: ${hat.label}"
+    }
+  }
+
+  fun applySpecialAura(dexNumber: Int, aura: PokemonAura) {
+    viewModelScope.launch {
+      var errorMsg: String? = null
+      repository.updatePokeGame { cur ->
+        val res = PokeGameCatalog.applySpecialAuraToPokemon(cur, dexNumber, aura)
+        res.onFailure { errorMsg = it.message }
+        res.getOrDefault(cur)
+      }
+      if (errorMsg != null) {
+        _statusBanner.value = errorMsg
+      } else {
+        val name = PokeGameCatalog.findByDex(dexNumber).nameRu
+        _statusBanner.value = "$name получил особую ауру: ${aura.label}!"
+        WidgetUpdateCoordinator.updatePokeWidget(appContext)
+      }
+    }
+  }
+
   fun startEvolution(fromDex: Int, toDex: Int) {
     viewModelScope.launch {
       var errorMsg: String? = null
@@ -226,45 +243,41 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
     }
   }
 
-  fun accelerateEvolution(taskId: String) {
-    viewModelScope.launch {
-      var errorMsg: String? = null
-      val updated =
-        repository.updatePokeGame { cur ->
-          val res = PokeGameCatalog.accelerateEvolutionWithRareCandy(cur, taskId)
-          res.onFailure { errorMsg = it.message }
-          res.getOrDefault(cur)
-        }
-      if (errorMsg != null) {
-        _statusBanner.value = errorMsg
-      } else {
-        _statusBanner.value =
-          if (updated.pendingEvolutionRevealDex != null) {
-            "Эволюция завершена досрочно!"
-          } else {
-            "Редкая конфета ускорила эволюцию на 2 часа!"
-          }
-        WidgetUpdateCoordinator.updatePokeWidget(appContext)
-      }
-    }
-  }
-
   fun dismissEvolutionReveal() {
     viewModelScope.launch {
       repository.updatePokeGame { PokeGameCatalog.dismissEvolutionReveal(it) }
     }
   }
 
-  fun claimQuest(questId: String) {
-    viewModelScope.launch {
-      repository.updatePokeGame { PokeGameCatalog.claimDailyQuest(it, questId) }
-      _statusBanner.value = "Награда за квест получена!"
-    }
-  }
-
   fun markAllNotificationsRead() {
     viewModelScope.launch {
       repository.updatePokeGame { PokeGameCatalog.markAllNotificationsRead(it) }
+    }
+  }
+
+  fun exportBackup(uri: Uri) {
+    viewModelScope.launch {
+      repository.exportBackupToUri(uri)
+        .onSuccess { count ->
+          _statusBanner.value = "Бэкап сохранён! Записано покемонов: $count"
+        }
+        .onFailure { err ->
+          _statusBanner.value = err.message ?: "Ошибка сохранения бэкапа"
+        }
+    }
+  }
+
+  fun importBackup(uri: Uri) {
+    viewModelScope.launch {
+      repository.importBackupFromUri(uri)
+        .onSuccess { restored ->
+          spriteService.ensureSpriteCached(restored.screensaverDexNumber)
+          WidgetUpdateCoordinator.updatePokeWidget(appContext)
+          _statusBanner.value = "Прогресс восстановлен! Покемонов в Покедексе: ${restored.caughtEntries.size}"
+        }
+        .onFailure { err ->
+          _statusBanner.value = err.message ?: "Ошибка чтения файла бэкапа"
+        }
     }
   }
 

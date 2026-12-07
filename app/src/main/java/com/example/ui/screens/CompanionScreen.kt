@@ -26,10 +26,14 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.CatchingPokemon
-import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.PhonelinkLock
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,7 +41,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -50,7 +53,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -59,8 +61,9 @@ import com.example.data.model.DayTimePhase
 import com.example.data.model.HabitatTheme
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokeGameState
+import com.example.data.model.PokemonAura
 import com.example.data.model.PokemonConditionSnapshot
-import com.example.data.model.ScreensaverMood
+import com.example.data.model.PokemonHat
 import com.example.ui.components.CircularPokemonStage
 import com.example.ui.theme.NothingChalk
 import com.example.ui.theme.NothingRed
@@ -72,25 +75,24 @@ fun CompanionScreen(
   isBusy: Boolean,
   onTapStage: () -> Unit,
   onPinCircularWidget: () -> Unit,
-  onFeedRazzBerry: () -> Unit,
-  onFeedPinapBerry: () -> Unit,
   onSelectHabitat: (HabitatTheme) -> Unit,
+  onEquipHat: (PokemonHat) -> Unit,
   onRefreshWeather: () -> Unit,
   onSearchCityWeather: (String) -> Unit,
   onUseGpsWeather: () -> Unit,
   onOpenEvolutionTab: () -> Unit,
+  onOpenAchievementsTab: () -> Unit,
 ) {
   var previewExpanded2x2 by remember { mutableStateOf(true) }
   var currentMood by remember { mutableStateOf(condition.dominantMood) }
   var cityInput by remember { mutableStateOf("") }
 
-  val activeDex = state.wildSpawnDexNumber ?: state.justCaughtDexNumber ?: state.screensaverDexNumber
-  val activePoke = PokeGameCatalog.findByDex(activeDex)
   val isWild = state.wildSpawnDexNumber != null
-  val isJustCaught = state.justCaughtDexNumber != null
-  val entry = state.caughtEntries[state.screensaverDexNumber]
-  val friendship = entry?.friendship ?: 25
-  val familyCandies = state.speciesCandies[PokeGameCatalog.familyRootDex(state.screensaverDexNumber)] ?: 0
+  val activeDex = state.wildSpawnDexNumber ?: state.screensaverDexNumber
+  val activePoke = PokeGameCatalog.findByDex(activeDex)
+  val activeEntry = state.caughtEntries[activeDex]
+  val activeAura = if (isWild) PokemonAura.NONE else (activeEntry?.specialAura ?: PokemonAura.NONE)
+  val rarityOdds = PokeGameCatalog.rarityOddsForScreenOffMinutes(condition.screenOffMinutes)
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
@@ -98,7 +100,7 @@ fun CompanionScreen(
     verticalArrangement = Arrangement.spacedBy(12.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    // 1. Live Interactive Circular Widget Studio Card
+    // 1. Circular Live Widget Studio Card
     item {
       Surface(
         shape = RoundedCornerShape(28.dp),
@@ -118,11 +120,8 @@ fun CompanionScreen(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
               text =
-                when {
-                  isWild -> "ДИКИЙ ПОКЕМОН РЯДОМ!"
-                  isJustCaught -> "УСПЕШНАЯ ПОИМКА!"
-                  else -> "КРУГЛЫЙ ВИДЖЕТ · ${currentMood.label.uppercase()}"
-                },
+                if (isWild) "ДИКИЙ ПОКЕМОН НА ВИДЖЕТЕ!"
+                else "СКРИНСЕЙВЕР · ${currentMood.label.uppercase()}",
               style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.Bold,
               color = if (isWild) NothingRed else MaterialTheme.colorScheme.onSurface,
@@ -145,7 +144,6 @@ fun CompanionScreen(
 
           Spacer(modifier = Modifier.height(14.dp))
 
-          // Real circular preview from 1x1 to 2x2
           Box(
             modifier = Modifier.fillMaxWidth().height(176.dp),
             contentAlignment = Alignment.Center,
@@ -154,8 +152,9 @@ fun CompanionScreen(
               pokemon = activePoke,
               habitat = state.habitatTheme,
               condition = condition,
+              aura = activeAura,
+              hat = state.equippedHat,
               isWild = isWild,
-              isJustCaught = isJustCaught,
               isExpanded2x2 = previewExpanded2x2,
               onTap = onTapStage,
               onMoodChanged = { currentMood = it },
@@ -165,41 +164,46 @@ fun CompanionScreen(
 
           Spacer(modifier = Modifier.height(10.dp))
 
-          Text(
-            text = "${activePoke.nameRu} (#${activePoke.dexNumber.toString().padStart(3, '0')})",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-          )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(
+              text = "${activePoke.nameRu} (#${activePoke.dexNumber.toString().padStart(3, '0')})",
+              style = MaterialTheme.typography.headlineSmall,
+              fontWeight = FontWeight.Bold,
+            )
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = Color(activePoke.rarity.colorHex).copy(alpha = 0.2f),
+              border = BorderStroke(1.dp, Color(activePoke.rarity.colorHex)),
+            ) {
+              Text(
+                text = activePoke.rarity.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(activePoke.rarity.colorHex),
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+              )
+            }
+          }
+
+          if (activeAura != PokemonAura.NONE) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+              text = "★ ${activeAura.label}",
+              style = MaterialTheme.typography.labelMedium,
+              color = Color(activeAura.primaryHex),
+              fontWeight = FontWeight.Bold,
+            )
+          }
+
+          Spacer(modifier = Modifier.height(4.dp))
           Text(
             text = condition.reasonText,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
-
-          if (!isWild) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = "Дружба $friendship/100",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-              )
-              LinearProgressIndicator(
-                progress = { (friendship / 100f).coerceIn(0f, 1f) },
-                color = NothingRed,
-                modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)),
-              )
-              Text(
-                text = "Конфет: $familyCandies",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-          }
 
           Spacer(modifier = Modifier.height(14.dp))
 
@@ -211,7 +215,7 @@ fun CompanionScreen(
             ) {
               Icon(Icons.Rounded.CatchingPokemon, contentDescription = null)
               Spacer(modifier = Modifier.width(8.dp))
-              Text("Поймать ${activePoke.nameRu} в 1 касание")
+              Text("Поймать ${activePoke.nameRu} и вернуть сейвер")
             }
           } else {
             Row(
@@ -221,11 +225,11 @@ fun CompanionScreen(
               Button(
                 onClick = onTapStage,
                 colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
-                modifier = Modifier.weight(1f).testTag("pet_companion_btn"),
+                modifier = Modifier.weight(1f).testTag("tap_companion_btn"),
               ) {
-                Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.TouchApp, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Погладить")
+                Text("Порадовать")
               }
               OutlinedButton(
                 onClick = onPinCircularWidget,
@@ -252,7 +256,7 @@ fun CompanionScreen(
       }
     }
 
-    // 2. Berries & Interaction Boosts
+    // 2. Hat Wardrobe Card
     item {
       Surface(
         shape = RoundedCornerShape(22.dp),
@@ -261,43 +265,86 @@ fun CompanionScreen(
         modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
       ) {
         Column(modifier = Modifier.padding(16.dp)) {
-          Text("Забота и ягоды тренера", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+          Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Checkroom, contentDescription = null, tint = NothingRed)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "Гардероб шапок (${state.unlockedHats.count { it != PokemonHat.NONE }} / ${PokemonHat.entries.size - 1})",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(onClick = onOpenAchievementsTab) {
+              Text("Награды")
+            }
+          }
           Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = "Нажатие по круглому виджету на рабочем столе тоже радует покемона и копит дружбу + конфеты (каждые 5 касаний +1 конфета).",
-            style = MaterialTheme.typography.bodyMedium,
+            text = "Открывайте шапки за достижения и надевайте на скринсейвер прямо на рабочий стол.",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           Spacer(modifier = Modifier.height(10.dp))
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-              onClick = onFeedRazzBerry,
-              enabled = state.inventory.razzBerries > 0,
-              modifier = Modifier.weight(1f).testTag("feed_razz_btn"),
-            ) {
-              Text("Малина (${state.inventory.razzBerries})")
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            PokemonHat.entries.forEach { hat ->
+              val unlocked = state.unlockedHats.contains(hat)
+              val selected = state.equippedHat == hat
+              FilterChip(
+                selected = selected,
+                enabled = unlocked,
+                onClick = { onEquipHat(hat) },
+                leadingIcon =
+                  if (!unlocked) {
+                    { Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                  } else null,
+                label = { Text(hat.label) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = NothingRed, selectedLabelColor = NothingChalk),
+              )
             }
-            OutlinedButton(
-              onClick = onFeedPinapBerry,
-              enabled = state.inventory.pinapBerries > 0,
-              modifier = Modifier.weight(1f).testTag("feed_pinap_btn"),
-            ) {
-              Text("Пинап (${state.inventory.pinapBerries})")
-            }
-          }
-          if (state.razzBoostActive) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-              text = "★ Активен бонус Малины: повышен шанс редкого спавна!",
-              style = MaterialTheme.typography.labelMedium,
-              color = NothingRed,
-            )
           }
         }
       }
     }
 
-    // 3. Real-World Factors Panel (Time, Battery, Live Weather)
+    // 3. Contrast Backgrounds Picker
+    item {
+      Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
+      ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = NothingRed)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Контрастные фоны виджета", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+          }
+          Spacer(modifier = Modifier.height(8.dp))
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            HabitatTheme.entries.forEach { theme ->
+              FilterChip(
+                selected = state.habitatTheme == theme,
+                onClick = { onSelectHabitat(theme) },
+                leadingIcon = {
+                  Box(modifier = Modifier.size(12.dp).background(Color(theme.bgTopHex), CircleShape))
+                },
+                label = { Text(theme.label) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = NothingRed, selectedLabelColor = NothingChalk),
+              )
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Live Behavior Factors (Time, Battery Ring, Music Dance, Screen-off Streak, Weather)
     item {
       Surface(
         shape = RoundedCornerShape(22.dp),
@@ -308,7 +355,6 @@ fun CompanionScreen(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text("Живые факторы поведения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
-          // Time & Battery badges
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(
               shape = RoundedCornerShape(14.dp),
@@ -325,7 +371,7 @@ fun CompanionScreen(
                 Column {
                   Text(condition.timePhase.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                   Text(
-                    text = if (condition.isNightSleep) "Режим сна Zzz" else "Активное время",
+                    text = if (condition.isNightSleep) "Ночной сон Zzz" else "Бодрое время",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
@@ -346,23 +392,23 @@ fun CompanionScreen(
                     when {
                       condition.lowBatteryCry -> NothingRed
                       condition.isCharging -> Color(0xFF00C896)
-                      condition.heartBoost -> Color(0xFFFF4D54)
+                      condition.heartBoost -> Color(0xFF4ADE80)
                       else -> MaterialTheme.colorScheme.onSurface
                     },
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                   Text(
-                    text = "${condition.batteryPercent}%${if (condition.isCharging) " ⚡" else ""}",
+                    text = "Контур ${condition.batteryPercent}%${if (condition.isCharging) " ⚡" else ""}",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                   )
                   Text(
                     text =
                       when {
-                        condition.lowBatteryCry -> "<30% · плачет"
+                        condition.lowBatteryCry -> "<30% · слёзы"
                         condition.heartBoost -> ">60% · сердечки ♥"
-                        else -> "Обычный заряд"
+                        else -> "Шкала по кругу"
                       },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -372,7 +418,62 @@ fun CompanionScreen(
             }
           }
 
-          // Live Open-Meteo Weather Bar
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+              modifier = Modifier.weight(1f),
+            ) {
+              Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                  imageVector = Icons.Rounded.MusicNote,
+                  contentDescription = null,
+                  tint = if (condition.isMusicPlaying) Color(0xFF22D3EE) else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
+                  Text(
+                    text = if (condition.isMusicPlaying) "Музыка играет ♪" else "Плеер на паузе",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                  )
+                  Text(
+                    text = if (condition.isMusicPlaying) "Покемон танцует!" else "Включите трек для танца",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+            }
+
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+              modifier = Modifier.weight(1f),
+            ) {
+              Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                  imageVector = Icons.Rounded.PhonelinkLock,
+                  contentDescription = null,
+                  tint = if (condition.screenOffMinutes >= 60L) Color(0xFFC084FC) else NothingRed,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
+                  Text(
+                    text = "Без экрана: ${condition.screenOffMinutes}м",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                  )
+                  Text(
+                    text = "Редк+: ${rarityOdds.rarePct + rarityOdds.epicPct + rarityOdds.legendaryPct}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+            }
+          }
+
           Surface(
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -418,38 +519,6 @@ fun CompanionScreen(
                   Text("ОК")
                 }
               }
-            }
-          }
-        }
-      }
-    }
-
-    // 4. Habitat Theme Picker
-    item {
-      Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
-      ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = NothingRed)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Оформление круга-скринсейвера", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-          }
-          Spacer(modifier = Modifier.height(8.dp))
-          Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            HabitatTheme.entries.forEach { theme ->
-              FilterChip(
-                selected = state.habitatTheme == theme,
-                onClick = { onSelectHabitat(theme) },
-                label = { Text(theme.label) },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = NothingRed, selectedLabelColor = NothingChalk),
-              )
             }
           }
         }

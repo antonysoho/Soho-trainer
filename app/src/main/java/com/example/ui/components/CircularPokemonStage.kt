@@ -1,11 +1,9 @@
 package com.example.ui.components
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,8 +32,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -45,9 +47,12 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.DayTimePhase
 import com.example.data.model.Gen1Pokemon
 import com.example.data.model.HabitatTheme
+import com.example.data.model.PokemonAura
 import com.example.data.model.PokemonConditionSnapshot
+import com.example.data.model.PokemonHat
 import com.example.data.model.ScreensaverMood
 import com.example.data.model.WeatherCondition
+import com.example.services.HatAndAuraRenderer
 import com.example.services.PokemonSpriteService
 import com.example.services.WidgetBitmapHelper
 import com.example.ui.theme.DotMatrixFontFamily
@@ -65,8 +70,9 @@ fun CircularPokemonStage(
   pokemon: Gen1Pokemon,
   habitat: HabitatTheme,
   condition: PokemonConditionSnapshot,
+  aura: PokemonAura = PokemonAura.NONE,
+  hat: PokemonHat = PokemonHat.NONE,
   isWild: Boolean,
-  isJustCaught: Boolean,
   isExpanded2x2: Boolean,
   onTap: () -> Unit,
   modifier: Modifier = Modifier,
@@ -84,14 +90,23 @@ fun CircularPokemonStage(
       (spriteBmp ?: WidgetBitmapHelper.renderFallbackSpriteBitmap(pokemon, 120)).asImageBitmap()
     }
 
-  var mood by remember(pokemon.dexNumber, isWild, isJustCaught, condition.isTapReactionActive, condition.lowBatteryCry, condition.isNightSleep) {
+  var mood by remember(
+    pokemon.dexNumber,
+    isWild,
+    condition.isTapReactionActive,
+    condition.lowBatteryCry,
+    condition.isMusicPlaying,
+    condition.isNightSleep,
+    condition.isColdWeather,
+  ) {
     mutableStateOf(
       when {
-        isWild -> ScreensaverMood.JUMP
-        isJustCaught -> ScreensaverMood.LOVE
+        isWild -> ScreensaverMood.BOUNCE
         condition.isTapReactionActive -> ScreensaverMood.TAP_REACT
         condition.lowBatteryCry -> ScreensaverMood.CRY
+        condition.isMusicPlaying -> ScreensaverMood.DANCE
         condition.isNightSleep -> ScreensaverMood.SLEEP
+        condition.isColdWeather -> ScreensaverMood.SHIVER
         else -> ScreensaverMood.IDLE
       }
     )
@@ -101,28 +116,29 @@ fun CircularPokemonStage(
   LaunchedEffect(
     pokemon.dexNumber,
     isWild,
-    isJustCaught,
     condition.isTapReactionActive,
     condition.lowBatteryCry,
+    condition.isMusicPlaying,
     condition.isNightSleep,
+    condition.isColdWeather,
     condition.candidateMoods,
   ) {
     when {
       isWild -> {
-        mood = ScreensaverMood.JUMP
+        mood = ScreensaverMood.BOUNCE
         val start = System.currentTimeMillis()
         while (true) {
           withFrameMillis {
-            phaseProgress = (((System.currentTimeMillis() - start) % 4_200L) / 4_200f).coerceIn(0f, 1f)
+            phaseProgress = (((System.currentTimeMillis() - start) % 3_600L) / 3_600f).coerceIn(0f, 1f)
           }
         }
       }
-      isJustCaught || condition.isTapReactionActive -> {
-        mood = if (isJustCaught) ScreensaverMood.LOVE else ScreensaverMood.TAP_REACT
+      condition.isTapReactionActive -> {
+        mood = ScreensaverMood.TAP_REACT
         val start = System.currentTimeMillis()
         while (true) {
           withFrameMillis {
-            phaseProgress = (((System.currentTimeMillis() - start) % 3_200L) / 3_200f).coerceIn(0f, 1f)
+            phaseProgress = (((System.currentTimeMillis() - start) % 2_800L) / 2_800f).coerceIn(0f, 1f)
           }
         }
       }
@@ -131,7 +147,16 @@ fun CircularPokemonStage(
         val start = System.currentTimeMillis()
         while (true) {
           withFrameMillis {
-            phaseProgress = (((System.currentTimeMillis() - start) % 4_000L) / 4_000f).coerceIn(0f, 1f)
+            phaseProgress = (((System.currentTimeMillis() - start) % 3_600L) / 3_600f).coerceIn(0f, 1f)
+          }
+        }
+      }
+      condition.isMusicPlaying -> {
+        mood = ScreensaverMood.DANCE
+        val start = System.currentTimeMillis()
+        while (true) {
+          withFrameMillis {
+            phaseProgress = (((System.currentTimeMillis() - start) % 2_400L) / 2_400f).coerceIn(0f, 1f)
           }
         }
       }
@@ -140,16 +165,16 @@ fun CircularPokemonStage(
         val start = System.currentTimeMillis()
         while (true) {
           withFrameMillis {
-            phaseProgress = (((System.currentTimeMillis() - start) % 5_200L) / 5_200f).coerceIn(0f, 1f)
+            phaseProgress = (((System.currentTimeMillis() - start) % 5_000L) / 5_000f).coerceIn(0f, 1f)
           }
         }
       }
       else -> {
         var lastEmotion: ScreensaverMood? = null
-        val pool = condition.candidateMoods.ifEmpty { listOf(ScreensaverMood.WALK, ScreensaverMood.PLAY) }
+        val pool = condition.candidateMoods.ifEmpty { listOf(ScreensaverMood.WALK, ScreensaverMood.BOUNCE, ScreensaverMood.LOOK) }
         while (true) {
           mood = ScreensaverMood.IDLE
-          val idleDuration = Random.nextLong(3_200L, 6_200L)
+          val idleDuration = Random.nextLong(2_600L, 4_800L)
           val idleStart = System.currentTimeMillis()
           while (true) {
             val elapsed = System.currentTimeMillis() - idleStart
@@ -164,10 +189,10 @@ fun CircularPokemonStage(
           val actionDuration =
             when (nextMood) {
               ScreensaverMood.SLEEP -> 4_800L
-              ScreensaverMood.SPIN -> 4_300L
+              ScreensaverMood.SPIN -> 4_000L
               ScreensaverMood.WALK -> 4_200L
-              ScreensaverMood.LOVE, ScreensaverMood.CHARGE, ScreensaverMood.TAP_REACT -> 3_800L
-              else -> 3_600L
+              ScreensaverMood.DANCE -> 3_600L
+              else -> 3_400L
             }
           val actionStart = System.currentTimeMillis()
           while (true) {
@@ -195,11 +220,13 @@ fun CircularPokemonStage(
   var showHearts = false
   var showTears = false
   var showBolt = false
+  var showNotes = false
+  var showFrost = false
 
   if (isWild) {
     val hop = abs(sin(localT * 2f * PI)).toFloat()
     offsetY = -hop * 10f
-    offsetX = sin(localT * 2f * PI).toFloat() * 4f
+    offsetX = sin(localT * 2f * PI).toFloat() * 4.5f
     sy = 0.96f + hop * 0.08f
     sx = 1.04f - hop * 0.06f
   } else {
@@ -207,44 +234,55 @@ fun CircularPokemonStage(
       ScreensaverMood.IDLE -> {
         val breath = sin(localT * 2f * PI).toFloat()
         offsetY = breath * 1.6f
-        sx = 1f + breath * 0.012f
+        sx = 1f + breath * 0.014f
         sy = 1f - breath * 0.018f
-        showHearts = condition.heartBoost && localT in 0.40f..0.60f
+        showHearts = condition.heartBoost && localT in 0.35f..0.65f
       }
       ScreensaverMood.LOVE, ScreensaverMood.TAP_REACT -> {
         val hop = abs(sin(localT * 2f * PI)).toFloat()
-        offsetY = -hop * 9f
+        offsetY = -hop * 9.5f
         rotZ = sin(localT * 2f * PI).toFloat() * 6f
         showHearts = true
       }
+      ScreensaverMood.DANCE -> {
+        val beat = abs(sin(localT * 4f * PI)).toFloat()
+        val sway = sin(localT * 2f * PI).toFloat()
+        offsetX = sway * 6.5f
+        offsetY = -beat * 8.5f
+        rotZ = sway * 9f
+        sx = 1.03f - beat * 0.05f
+        sy = 0.97f + beat * 0.06f
+        showNotes = true
+      }
       ScreensaverMood.CRY -> {
-        offsetX = sin(localT * 6f * PI).toFloat() * 2f
-        offsetY = 4f + abs(sin(localT * 2f * PI)).toFloat() * 1.5f
-        sx = 1.04f
-        sy = 0.92f
-        rotZ = sin(localT * 2f * PI).toFloat() * 3f
+        offsetX = sin(localT * 8f * PI).toFloat() * 2.2f
+        offsetY = 4.5f + abs(sin(localT * 2f * PI)).toFloat() * 1.5f
+        sx = 1.05f
+        sy = 0.90f
+        rotZ = sin(localT * 2f * PI).toFloat() * 3.5f
         showTears = true
       }
       ScreensaverMood.CHARGE -> {
         val pulse = abs(sin(localT * 3f * PI)).toFloat()
-        offsetY = -pulse * 7f
+        offsetY = -pulse * 7.5f
         sx = 1f + pulse * 0.05f
         sy = 1f - pulse * 0.04f
         showBolt = true
         showHearts = true
       }
       ScreensaverMood.SHIVER -> {
-        offsetX = sin(localT * 8f * PI).toFloat() * 2.5f
+        offsetX = sin(localT * 12f * PI).toFloat() * 2.8f
         offsetY = 3f
-        sx = 0.95f
-        sy = 0.96f
+        sx = 0.94f
+        sy = 0.95f
+        showFrost = true
       }
       ScreensaverMood.WALK -> {
         offsetX = sin(localT * 2f * PI).toFloat() * 9f
         offsetY = -abs(sin(localT * 4f * PI)).toFloat() * 4f
         rotZ = sin(localT * 4f * PI).toFloat() * 4f
       }
-      ScreensaverMood.JUMP -> {
+      ScreensaverMood.BOUNCE -> {
         val arc = sin(localT * 2f * PI).toFloat()
         if (arc >= 0f) {
           offsetY = -arc * 14f
@@ -260,52 +298,49 @@ fun CircularPokemonStage(
         rotY = localT * 360f
         offsetY = -sin(localT * PI).toFloat() * 5f
       }
-      ScreensaverMood.PLAY -> {
-        rotZ = sin(localT * 3f * PI).toFloat() * 8f
-        offsetY = -abs(sin(localT * 3f * PI)).toFloat() * 5f
-        offsetX = sin(localT * 2f * PI).toFloat() * 4f
-        if (condition.heartBoost) showHearts = true
+      ScreensaverMood.LOOK -> {
+        sx = if (localT < 0.5f) 1f else -1f
+        val breath = sin(localT * 4f * PI).toFloat()
+        offsetY = breath * 1.8f
       }
       ScreensaverMood.SLEEP -> {
         val breath = sin(localT * 2f * PI).toFloat()
-        offsetY = 4f
-        sx = 1.03f + breath * 0.025f
-        sy = 0.92f - breath * 0.025f
+        offsetY = 5f
+        sx = 1.04f + breath * 0.025f
+        sy = 0.91f - breath * 0.025f
         showSleepZ = true
       }
     }
   }
 
-  val ringColor =
-    when {
-      isWild -> NothingRed
-      condition.evolutionReadyCount > 0 -> Color(0xFFF5B400)
-      condition.lowBatteryCry -> Color(0xFFE53935)
-      condition.isCharging -> Color(0xFF00C896)
-      condition.isTapReactionActive -> Color(0xFFFF4D54)
-      habitat == HabitatTheme.NOTHING_PAPER -> Color(0x33111214)
-      else -> Color(0x44F3F3F1)
-    }
-
-  val dotGridColor = if (habitat == HabitatTheme.NOTHING_PAPER) Color(0x22111214) else Color(0x1EFFFFFF)
+  val isLightOnDark = habitat.isLight && !condition.isNightSleep
+  val dotGridColor = if (isLightOnDark) Color(0x20111214) else Color(0x1EFFFFFF)
 
   Box(
     modifier =
       modifier
         .clip(CircleShape)
         .background(Brush.verticalGradient(listOf(Color(habitat.bgTopHex), Color(habitat.bgBottomHex))))
-        .border(BorderStroke(3.dp, ringColor), CircleShape)
         .clickable(onClick = onTap)
         .testTag("circular_poke_widget_stage"),
     contentAlignment = Alignment.Center,
   ) {
-    // Atmospheric overlay, matrix grid, weather, shadow, and emotional particles
+    // Layer 1: Radial spotlight, time sky, dot-matrix grid, weather particles, aura & ground shadow
     Canvas(modifier = Modifier.fillMaxSize()) {
+      drawCircle(
+        brush =
+          Brush.radialGradient(
+            colors = listOf(Color(habitat.centerGlowHex), Color.Transparent),
+            center = Offset(size.width / 2f, size.height * 0.52f),
+            radius = size.minDimension * 0.44f,
+          ),
+      )
+
       val tint =
         when (condition.timePhase) {
-          DayTimePhase.NIGHT -> Color(0x48070B1E)
-          DayTimePhase.MORNING -> Color(0x1AFFAA55)
-          DayTimePhase.EVENING -> Color(0x26291642)
+          DayTimePhase.NIGHT -> Color(0x58070B22)
+          DayTimePhase.MORNING -> Color(0x16FFAA55)
+          DayTimePhase.EVENING -> Color(0x242A1748)
           DayTimePhase.DAY -> Color.Transparent
         }
       if (tint != Color.Transparent) {
@@ -325,46 +360,36 @@ fun CircularPokemonStage(
       }
 
       if (condition.timePhase == DayTimePhase.NIGHT) {
-        drawCircle(
-          color = Color(0xCCFDE68A),
-          radius = size.minDimension * 0.055f,
-          center = Offset(size.width * 0.22f, size.height * 0.22f),
-        )
-        drawCircle(
-          color = Color(0xFF0A0D1D),
-          radius = size.minDimension * 0.048f,
-          center = Offset(size.width * 0.245f, size.height * 0.205f),
-        )
+        drawCircle(Color(0xDDFEF08A), size.minDimension * 0.015f, Offset(size.width * 0.72f, size.height * 0.21f))
+        drawCircle(Color(0xDDFEF08A), size.minDimension * 0.011f, Offset(size.width * 0.58f, size.height * 0.16f))
+        drawCircle(Color(0xCCFDE68A), size.minDimension * 0.060f, Offset(size.width * 0.22f, size.height * 0.22f))
+        drawCircle(Color(0xFF0A0D1E), size.minDimension * 0.052f, Offset(size.width * 0.248f, size.height * 0.205f))
       } else if (condition.weather.condition == WeatherCondition.CLEAR) {
-        drawCircle(
-          color = Color(0x55FBBF24),
-          radius = size.minDimension * 0.075f,
-          center = Offset(size.width * 0.20f, size.height * 0.20f),
-        )
+        drawCircle(Color(0x77FBBF24), size.minDimension * 0.075f, Offset(size.width * 0.20f, size.height * 0.20f))
       }
 
       when (condition.weather.condition) {
         WeatherCondition.RAIN, WeatherCondition.STORM -> {
           val phaseShift = localT * size.height
-          for (i in 0 until 7) {
+          for (i in 0 until 8) {
             val rx = ((i * 29f + phaseShift * 0.5f) % size.width)
             val ry = ((i * 37f + phaseShift) % size.height)
             drawLine(
-              color = Color(0xAA60A5FA),
+              color = Color(0xCC60A5FA),
               start = Offset(rx, ry),
-              end = Offset(rx - size.width * 0.04f, ry + size.height * 0.09f),
-              strokeWidth = 1.8f * density,
+              end = Offset(rx - size.width * 0.045f, ry + size.height * 0.10f),
+              strokeWidth = 1.9f * density,
             )
           }
         }
         WeatherCondition.SNOW -> {
           val phaseShift = localT * size.height
-          for (i in 0 until 8) {
+          for (i in 0 until 9) {
             val sxPos = ((i * 23f + phaseShift * 0.2f) % size.width)
             val syPos = ((i * 31f + phaseShift * 0.7f) % size.height)
             drawCircle(
-              color = Color(0xDDF3F3F1),
-              radius = 2f * density,
+              color = Color(0xEEF8FAFC),
+              radius = 2.2f * density,
               center = Offset(sxPos, syPos),
             )
           }
@@ -384,22 +409,32 @@ fun CircularPokemonStage(
         size = Size(size.width * 0.44f * shadowScale, size.height * 0.08f * shadowScale),
       )
 
-      // Pixel Tears when battery < 30%
-      if (showTears) {
-        val fall = (localT * size.height * 0.14f) % (size.height * 0.10f)
-        drawCircle(
-          color = Color(0xFF4FC3F7),
-          radius = size.minDimension * 0.028f,
-          center = Offset(size.width * 0.36f, size.height * 0.52f + fall),
-        )
-        drawCircle(
-          color = Color(0xFF4FC3F7),
-          radius = size.minDimension * 0.028f,
-          center = Offset(size.width * 0.64f, size.height * 0.54f + fall),
-        )
+      // Special Aura behind sprite
+      if (!isWild && aura != PokemonAura.NONE) {
+        drawIntoCanvas { canvas ->
+          HatAndAuraRenderer.drawPokemonAura(
+            canvas = canvas.nativeCanvas,
+            cx = size.width * 0.5f + offsetX * density,
+            cy = size.height * 0.53f + offsetY * density,
+            radius = size.minDimension * 0.39f,
+            aura = aura,
+            phase = localT,
+          )
+        }
       }
 
-      // Charging Lightning Bolt
+      if (showTears) {
+        val fall = (localT * size.height * 0.14f) % (size.height * 0.10f)
+        drawCircle(Color(0xFF38BDF8), size.minDimension * 0.030f, Offset(size.width * 0.36f, size.height * 0.52f + fall))
+        drawCircle(Color(0xFF38BDF8), size.minDimension * 0.030f, Offset(size.width * 0.64f, size.height * 0.54f + fall))
+      }
+
+      if (showFrost) {
+        val brr = (localT * size.height * 0.06f) % (size.height * 0.05f)
+        drawCircle(Color(0xBB7DD3FC), size.minDimension * 0.025f, Offset(size.width * 0.22f, size.height * 0.42f - brr))
+        drawCircle(Color(0xBB7DD3FC), size.minDimension * 0.025f, Offset(size.width * 0.78f, size.height * 0.45f - brr))
+      }
+
       if (showBolt) {
         val cx = size.width * 0.76f
         val cy = size.height * 0.24f
@@ -418,14 +453,11 @@ fun CircularPokemonStage(
       }
     }
 
-    // Large Pokémon Sprite (~75% of circle diameter!)
-    Image(
-      bitmap = displayBmp,
-      contentDescription = pokemon.nameRu,
-      filterQuality = FilterQuality.None,
+    // Layer 2: Bold Pokémon Sprite + Equippable Hat + Sleep eyes transformed together
+    Box(
       modifier =
         Modifier
-          .fillMaxSize(0.75f)
+          .fillMaxSize(0.73f)
           .graphicsLayer {
             translationX = offsetX * density
             translationY = offsetY * density
@@ -435,7 +467,88 @@ fun CircularPokemonStage(
             scaleY = sy
             cameraDistance = 14f * density
           },
-    )
+      contentAlignment = Alignment.Center,
+    ) {
+      Image(
+        bitmap = displayBmp,
+        contentDescription = pokemon.nameRu,
+        filterQuality = FilterQuality.None,
+        modifier = Modifier.fillMaxSize(),
+      )
+
+      if ((!isWild && hat != PokemonHat.NONE) || showSleepZ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val halfBox = size.minDimension * 0.5f
+          if (!isWild && hat != PokemonHat.NONE) {
+            drawIntoCanvas { canvas ->
+              HatAndAuraRenderer.drawPokemonHat(
+                canvas = canvas.nativeCanvas,
+                headX = size.width * 0.5f,
+                headY = size.height * 0.5f - halfBox * 0.60f,
+                hatWidth = halfBox * 0.88f,
+                hat = hat,
+              )
+            }
+          }
+          if (showSleepZ) {
+            val eyeColor = if (isLightOnDark) NothingBlack else NothingChalk
+            drawArc(
+              color = eyeColor,
+              startAngle = 15f,
+              sweepAngle = 150f,
+              useCenter = false,
+              topLeft = Offset(size.width * 0.5f - halfBox * 0.38f, size.height * 0.5f - halfBox * 0.22f),
+              size = Size(halfBox * 0.26f, halfBox * 0.18f),
+              style = Stroke(width = 2.2f * density),
+            )
+            drawArc(
+              color = eyeColor,
+              startAngle = 15f,
+              sweepAngle = 150f,
+              useCenter = false,
+              topLeft = Offset(size.width * 0.5f + halfBox * 0.12f, size.height * 0.5f - halfBox * 0.22f),
+              size = Size(halfBox * 0.26f, halfBox * 0.18f),
+              style = Stroke(width = 2.2f * density),
+            )
+          }
+        }
+      }
+    }
+
+    // Layer 3: Outer Perimeter Circular Battery Progress Ring
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val strokeW = (size.minDimension * 0.038f).coerceAtLeast(3.dp.toPx())
+      val inset = strokeW * 0.6f
+      val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+      drawArc(
+        color = if (isLightOnDark) Color(0x22111214) else Color(0x2CFFFFFF),
+        startAngle = 0f,
+        sweepAngle = 360f,
+        useCenter = false,
+        topLeft = Offset(inset, inset),
+        size = arcSize,
+        style = Stroke(width = strokeW),
+      )
+
+      val arcColor =
+        when {
+          isWild -> NothingRed
+          condition.evolutionReadyCount > 0 -> Color(0xFFF5B400)
+          condition.isCharging -> Color(0xFF00C896)
+          condition.batteryPercent < 30 -> Color(0xFFE53935)
+          condition.batteryPercent > 60 -> Color(0xFF4ADE80)
+          else -> Color(0xFFF3F3F1)
+        }
+      drawArc(
+        color = arcColor,
+        startAngle = -90f,
+        sweepAngle = 360f * (condition.batteryPercent.coerceIn(2, 100) / 100f),
+        useCenter = false,
+        topLeft = Offset(inset, inset),
+        size = arcSize,
+        style = Stroke(width = strokeW, cap = StrokeCap.Round),
+      )
+    }
 
     if (showSleepZ) {
       val zRise = (localT * 8f) % 8f
@@ -448,13 +561,37 @@ fun CircularPokemonStage(
       Text(
         text = zStr,
         fontFamily = DotMatrixFontFamily,
-        fontSize = if (isExpanded2x2) 11.sp else 8.sp,
-        color = if (habitat == HabitatTheme.NOTHING_PAPER && !condition.isNightSleep) NothingBlack else NothingChalk,
+        fontSize = if (isExpanded2x2) 12.sp else 9.sp,
+        color = Color(0xFFFDE68A),
         modifier =
           Modifier
             .align(Alignment.TopEnd)
             .padding(top = if (isExpanded2x2) 16.dp else 8.dp, end = if (isExpanded2x2) 18.dp else 8.dp)
             .offset(y = (-zRise).dp),
+      )
+    }
+
+    if (showNotes) {
+      val noteRise = (localT * 10f) % 10f
+      Text(
+        text = "♪",
+        fontSize = if (isExpanded2x2) 16.sp else 11.sp,
+        color = Color(0xFF22D3EE),
+        modifier =
+          Modifier
+            .align(Alignment.TopStart)
+            .padding(top = if (isExpanded2x2) 18.dp else 8.dp, start = if (isExpanded2x2) 18.dp else 8.dp)
+            .offset(y = (-noteRise).dp),
+      )
+      Text(
+        text = "♫",
+        fontSize = if (isExpanded2x2) 15.sp else 10.sp,
+        color = Color(0xFFF472B6),
+        modifier =
+          Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = if (isExpanded2x2) 16.dp else 8.dp, end = if (isExpanded2x2) 18.dp else 8.dp)
+            .offset(y = (-(10f - noteRise)).dp),
       )
     }
 
@@ -475,9 +612,9 @@ fun CircularPokemonStage(
     val bottomBadge: String? =
       when {
         isWild -> "ЛОВИ!"
-        isJustCaught -> "ПОЙМАН!"
-        condition.isTapReactionActive -> "♥ ДРУЖБА"
+        condition.isTapReactionActive -> "♥ РАД!"
         condition.evolutionReadyCount > 0 -> "ЭВО!"
+        condition.isMusicPlaying -> "♪ ${condition.batteryPercent}%"
         isExpanded2x2 -> "${condition.weather.condition.badge} ${condition.batteryPercent}%"
         else -> null
       }
@@ -486,12 +623,11 @@ fun CircularPokemonStage(
       val bg =
         when {
           isWild -> NothingRed
-          isJustCaught -> NothingChalk
           condition.evolutionReadyCount > 0 -> Color(0xFFF5B400)
           condition.isTapReactionActive -> Color(0xFFFF3B5C)
           else -> Color(0xCC0B0C0E)
         }
-      val fg = if (isJustCaught || condition.evolutionReadyCount > 0) NothingBlack else NothingChalk
+      val fg = if (condition.evolutionReadyCount > 0) NothingBlack else NothingChalk
       Surface(
         shape = RoundedCornerShape(10.dp),
         color = bg,
