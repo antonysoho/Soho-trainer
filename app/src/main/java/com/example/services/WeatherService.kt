@@ -50,7 +50,7 @@ class WeatherService(private val context: Context) {
       runCatching {
         val url =
           "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code&timezone=auto"
-        val req = Request.Builder().url(url).header("User-Agent", "SohoPokemonTrainer/1.0").build()
+        val req = Request.Builder().url(url).header("User-Agent", "SohoTrainer/2.1").build()
         client.newCall(req).execute().use { resp ->
           if (!resp.isSuccessful) error("Ошибка сервиса погоды (${resp.code})")
           val body = resp.body?.string() ?: error("Пустой ответ погоды")
@@ -79,7 +79,7 @@ class WeatherService(private val context: Context) {
       runCatching {
         val encoded = URLEncoder.encode(trimmed, "UTF-8")
         val geoUrl = "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=1&language=ru&format=json"
-        val req = Request.Builder().url(geoUrl).header("User-Agent", "SohoPokemonTrainer/1.0").build()
+        val req = Request.Builder().url(geoUrl).header("User-Agent", "SohoTrainer/2.1").build()
         val (name, lat, lon) =
           client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("Не удалось найти город (${resp.code})")

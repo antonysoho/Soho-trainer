@@ -57,6 +57,9 @@ class WidgetSuiteRepository(private val context: Context) {
   suspend fun setHabitatTheme(theme: HabitatTheme): PokeGameState =
     updatePokeGame { it.copy(habitatTheme = theme) }
 
+  suspend fun setLanguage(lang: com.example.data.model.AppLanguage): PokeGameState =
+    updatePokeGame { it.copy(language = lang, hasSelectedLanguage = true) }
+
   suspend fun setScreensaverPokemon(dexNumber: Int): PokeGameState =
     updatePokeGame { PokeGameCatalog.setScreensaverPokemon(it, dexNumber) }
 
@@ -92,14 +95,14 @@ class WidgetSuiteRepository(private val context: Context) {
           PokeBackupEnvelope(
             formatVersion = 2,
             exportedAtMillis = System.currentTimeMillis(),
-            appName = "Soho pokemon",
+            appName = "Soho trainer",
             state = state,
           )
         val payload = json.encodeToString(envelope)
         context.contentResolver.openOutputStream(uri)?.use { out ->
           out.write(payload.toByteArray(Charsets.UTF_8))
           out.flush()
-        } ?: error("Не удалось открыть файл для записи")
+        } ?: error("Не удалось открыть файл для записи / Failed to open file")
         state.caughtEntries.size
       }
     }
@@ -110,14 +113,14 @@ class WidgetSuiteRepository(private val context: Context) {
         val rawText =
           context.contentResolver.openInputStream(uri)?.use { input ->
             input.readBytes().toString(Charsets.UTF_8)
-          } ?: error("Не удалось прочитать файл бэкапа")
+          } ?: error("Не удалось прочитать файл бэкапа / Failed to read backup")
 
         val decodedState =
           runCatching { json.decodeFromString<PokeBackupEnvelope>(rawText).state }.getOrNull()
             ?: runCatching { json.decodeFromString<PokeGameState>(rawText) }.getOrNull()
-            ?: error("Файл не является корректным бэкапом Soho pokemon")
+            ?: error("Некорректный файл бэкапа Soho trainer / Invalid backup file")
 
-        // Guarantee starter #001 Bulbasaur & clean state
+        // Guarantee starter #001 & clean state
         val guaranteedEntries =
           if (decodedState.caughtEntries.containsKey(1)) {
             decodedState.caughtEntries

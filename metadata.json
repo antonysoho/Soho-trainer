@@ -1,6 +1,6 @@
 {
-  "name": "Soho pokemon",
-  "description": "Collectible Gen-1 Pokémon companion game & interactive circular home-screen widget (1x1 to 2x2) with battery ring, music dance, weather/sleep animations, 24h evolution, hats, auras, and backup.",
+  "name": "Soho trainer",
+  "description": "Collectible pixel companion game & interactive circular home-screen widget (1x1 to 2x2) with battery ring, music dance, weather/sleep animations, 24h evolution, hats, auras, and backup.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

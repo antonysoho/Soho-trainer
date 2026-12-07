@@ -45,19 +45,19 @@ jobs:
         run: gradle assembleDebug
 
       - name: Prepare APK file
-        run: cp app/build/outputs/apk/debug/app-debug.apk Soho-pokemon.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Soho-trainer.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SohoPokemon-debug-apk
-          path: Soho-pokemon.apk
+          name: SohoTrainer-debug-apk
+          path: Soho-trainer.apk
 
       - name: Publish public APK to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload latest Soho-pokemon.apk --clobber || \
-          gh release create latest Soho-pokemon.apk \
-            --title "Soho pokemon — Скачать APK" \
-            --notes "Актуальная сборка Android-приложения Soho pokemon. Скачайте Soho-pokemon.apk и установите на Android."
+          gh release upload latest Soho-trainer.apk --clobber || \
+          gh release create latest Soho-trainer.apk \
+            --title "Soho trainer — Download APK" \
+            --notes "Latest Android build of Soho trainer. Download Soho-trainer.apk and install on Android."

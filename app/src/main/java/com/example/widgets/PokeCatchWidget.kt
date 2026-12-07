@@ -81,8 +81,9 @@ class PokeTapWidgetAction : ActionCallback {
 
     if (before.wildSpawnDexNumber != null) {
       val caughtState = repo.updatePokeGame { PokeGameCatalog.catchWildPokemon(it) }
+      EvolutionNotificationHelper.dispatchPendingSystemNotifications(context, before, caughtState)
       spriteService.ensureSpriteCached(caughtState.screensaverDexNumber)
-      WidgetUpdateCoordinator.updatePokeWidget(context)
+      WidgetUpdateCoordinator.updateAllWidgets(context)
     } else {
       val cachedPool = spriteService.cachedStage1DexPool()
       val reacted =
@@ -90,8 +91,9 @@ class PokeTapWidgetAction : ActionCallback {
           val reconciled = PokeGameCatalog.maybeAutoSpawn(cur, cachedDexPool = cachedPool)
           PokeGameCatalog.reactToWidgetTap(reconciled)
         }
+      EvolutionNotificationHelper.dispatchPendingSystemNotifications(context, before, reacted)
       spriteService.ensureSpriteCached(reacted.wildSpawnDexNumber ?: reacted.screensaverDexNumber)
-      WidgetUpdateCoordinator.updatePokeWidget(context)
+      WidgetUpdateCoordinator.updateAllWidgets(context)
 
       val tapStamp = reacted.lastTapReactionAtMillis
       delay(PokeGameCatalog.TAP_REACTION_DURATION_MS + 300L)
@@ -114,17 +116,7 @@ class PokeCatchWidget : GlanceAppWidget() {
     val cachedPool = spriteService.cachedStage1DexPool()
     val state = repo.updatePokeGame { PokeGameCatalog.maybeAutoSpawn(it, cachedDexPool = cachedPool) }
 
-    val oldIds = before.notifications.map { it.id }.toSet()
-    state.notifications
-      .filter { it.kind == "EVOLUTION" && !oldIds.contains(it.id) }
-      .forEach { note ->
-        EvolutionNotificationHelper.postEvolutionUnlockedNotification(
-          context = context,
-          title = note.title,
-          message = note.message,
-          dexNumber = note.dexNumber,
-        )
-      }
+    EvolutionNotificationHelper.dispatchPendingSystemNotifications(context, before, state)
 
     val battery = DeviceBatteryReader(context).readPhoneBattery()
     val isMusicPlaying = PixelWidgetsApp.isDeviceMusicPlaying(context)
@@ -194,7 +186,7 @@ class PokeCatchWidget : GlanceAppWidget() {
   ) {
     val fallback =
       RemoteViews(context.packageName, android.R.layout.simple_list_item_1).apply {
-        setTextViewText(android.R.id.text1, "SOHO POKE")
+        setTextViewText(android.R.id.text1, "SOHO TRAINER")
       }
     AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, fallback)
   }
@@ -238,6 +230,9 @@ private fun PokeCatchWidgetContent(
   val size = LocalSize.current
   val circleSize = minOf(size.width, size.height)
   val isExpanded2x2 = circleSize >= 105.dp
+  val lang = state.language
+  val catchLabel = if (lang == com.example.data.model.AppLanguage.RU) "ЛОВИ!" else "CATCH!"
+  val evoLabel = if (lang == com.example.data.model.AppLanguage.RU) "ЭВО!" else "EVO!"
 
   val isWild = state.wildSpawnDexNumber != null
   val tapReactionAction = actionRunCallback<PokeTapWidgetAction>()
@@ -259,11 +254,10 @@ private fun PokeCatchWidgetContent(
         modifier = GlanceModifier.fillMaxSize(),
       )
 
-      // Bottom badge only for wild catch, ready evolution, or expanded weather/music status (no "РАД!" bubble)
       val bottomPillText: String? =
         when {
-          isWild -> "ЛОВИ!"
-          condition.evolutionReadyCount > 0 -> "ЭВО!"
+          isWild -> catchLabel
+          condition.evolutionReadyCount > 0 -> evoLabel
           condition.isMusicPlaying -> "♪ ${condition.batteryPercent}%"
           isExpanded2x2 -> "${condition.weather.condition.badge} ${condition.batteryPercent}%"
           else -> null
@@ -279,8 +273,9 @@ private fun PokeCatchWidgetContent(
         val pillFg =
           if (condition.evolutionReadyCount > 0) Color(0xFF0E0F11) else Color(0xFFF3F3F1)
 
+        // Inset inside the bottom battery arc so pill never touches or crosses the ring
         Box(
-          modifier = GlanceModifier.fillMaxSize().padding(bottom = if (isExpanded2x2) 8.dp else 4.dp),
+          modifier = GlanceModifier.fillMaxSize().padding(bottom = if (isExpanded2x2) 16.dp else 9.dp),
           contentAlignment = Alignment.BottomCenter,
         ) {
           Box(
@@ -288,7 +283,7 @@ private fun PokeCatchWidgetContent(
               GlanceModifier
                 .background(ColorProvider(pillBg))
                 .cornerRadius(10.dp)
-                .padding(horizontal = if (isExpanded2x2) 8.dp else 5.dp, vertical = 2.dp),
+                .padding(horizontal = if (isExpanded2x2) 7.dp else 4.dp, vertical = 1.dp),
           ) {
             Text(
               text = bottomPillText,
@@ -297,7 +292,7 @@ private fun PokeCatchWidgetContent(
                 TextStyle(
                   color = ColorProvider(pillFg),
                   fontFamily = FontFamily.Monospace,
-                  fontSize = if (isExpanded2x2) 9.sp else 8.sp,
+                  fontSize = if (isExpanded2x2) 8.sp else 7.sp,
                   fontWeight = FontWeight.Bold,
                 ),
             )

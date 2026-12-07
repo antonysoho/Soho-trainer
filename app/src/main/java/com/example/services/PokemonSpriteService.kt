@@ -33,12 +33,12 @@ class PokemonSpriteService(private val context: Context) {
       .toSet()
 
   fun loadCachedSpriteBitmap(dexNumber: Int): Bitmap? {
-    upscaledCache[dexNumber]?.let { return it }
+    pixelatedCache[dexNumber]?.let { return it }
     val file = spriteFile(dexNumber)
     if (!file.exists() || file.length() < 64L) return null
     val raw = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull() ?: return null
     val enhanced = enhancePixelSprite(raw)
-    upscaledCache[dexNumber] = enhanced
+    pixelatedCache[dexNumber] = enhanced
     return enhanced
   }
 
@@ -54,7 +54,7 @@ class PokemonSpriteService(private val context: Context) {
         )
 
       for (url in candidateUrls) {
-        val req = Request.Builder().url(url).header("User-Agent", "SohoPokemon/2.0").build()
+        val req = Request.Builder().url(url).header("User-Agent", "SohoTrainer/2.1").build()
         val fetched =
           runCatching {
             client.newCall(req).execute().use { resp ->
@@ -66,7 +66,7 @@ class PokemonSpriteService(private val context: Context) {
                 raw.compress(Bitmap.CompressFormat.PNG, 100, fos)
               }
               val enhanced = enhancePixelSprite(raw)
-              upscaledCache[dexNumber] = enhanced
+              pixelatedCache[dexNumber] = enhanced
               enhanced
             }
           }.getOrNull()
@@ -92,63 +92,58 @@ class PokemonSpriteService(private val context: Context) {
     }
 
   companion object {
-    private val upscaledCache = ConcurrentHashMap<Int, Bitmap>()
+    private val pixelatedCache = ConcurrentHashMap<Int, Bitmap>()
 
+    /**
+     * Produces chunky, crisp square pixel-art sprites with zero diagonal smoothing or blur:
+     * 1. Trims transparent borders tightly.
+     * 2. Quantizes oversized textures down to a pure ~42px logical pixel grid via nearest-neighbor.
+     * 3. Integer-upscales 4x via nearest-neighbor so every pixel is an exact sharp square block.
+     */
     fun enhancePixelSprite(raw: Bitmap): Bitmap {
       val trimmed = trimTransparentBounds(raw)
-      return if (maxOf(trimmed.width, trimmed.height) <= 128) {
-        // Double Scale2x (4x resolution): refines pixel diagonals sharply without blur
-        scale2x(scale2x(trimmed))
-      } else {
-        trimmed
-      }
+      val maxDim = maxOf(trimmed.width, trimmed.height)
+      val gridBase =
+        if (maxDim > 48) {
+          val scaleRatio = 42f / maxDim.toFloat()
+          val gw = (trimmed.width * scaleRatio).toInt().coerceAtLeast(16)
+          val gh = (trimmed.height * scaleRatio).toInt().coerceAtLeast(16)
+          Bitmap.createScaledBitmap(trimmed, gw, gh, false)
+        } else {
+          trimmed
+        }
+      return integerPixelUpscale(gridBase, scale = 4)
     }
 
     /**
-     * AdvanceMAME Scale2x (EPX) algorithm for genuine pixel-art resolution doubling.
-     * Turns 48px sprites into sharp 192px pixel sprites while preserving crisp 1px outlines.
+     * Exact integer nearest-neighbor pixel upscale so each source pixel maps to [scale] x [scale]
+     * uniform square pixels without beveling or anti-aliasing.
      */
-    fun scale2x(src: Bitmap): Bitmap {
+    fun integerPixelUpscale(src: Bitmap, scale: Int = 4): Bitmap {
+      val s = scale.coerceIn(1, 8)
+      if (s == 1) return src
       val w = src.width
       val h = src.height
-      if (w < 2 || h < 2) return src
+      if (w < 1 || h < 1) return src
 
       val inPx = IntArray(w * h)
       src.getPixels(inPx, 0, w, 0, 0, w, h)
 
-      val outW = w * 2
-      val outH = h * 2
+      val outW = w * s
+      val outH = h * s
       val outPx = IntArray(outW * outH)
 
       for (y in 0 until h) {
-        val yUp = if (y > 0) y - 1 else y
-        val yDn = if (y < h - 1) y + 1 else y
-        val row = y * w
-        val rowUp = yUp * w
-        val rowDn = yDn * w
-        val outRow1 = (y * 2) * outW
-        val outRow2 = (y * 2 + 1) * outW
-
+        val inRow = y * w
         for (x in 0 until w) {
-          val xLt = if (x > 0) x - 1 else x
-          val xRt = if (x < w - 1) x + 1 else x
-
-          val p = inPx[row + x]
-          val a = inPx[rowUp + x]
-          val b = inPx[row + xRt]
-          val c = inPx[row + xLt]
-          val d = inPx[rowDn + x]
-
-          val p1 = if (c == a && c != d && a != b) a else p
-          val p2 = if (a == b && a != c && b != d) b else p
-          val p3 = if (d == c && d != b && c != a) c else p
-          val p4 = if (b == d && b != a && d != c) d else p
-
-          val ox = x * 2
-          outPx[outRow1 + ox] = p1
-          outPx[outRow1 + ox + 1] = p2
-          outPx[outRow2 + ox] = p3
-          outPx[outRow2 + ox + 1] = p4
+          val color = inPx[inRow + x]
+          val outBaseX = x * s
+          for (dy in 0 until s) {
+            val outRow = (y * s + dy) * outW
+            for (dx in 0 until s) {
+              outPx[outRow + outBaseX + dx] = color
+            }
+          }
         }
       }
 
@@ -156,8 +151,7 @@ class PokemonSpriteService(private val context: Context) {
     }
 
     /**
-     * Crops away transparent outer padding of PokeAPI 96x96 sprites so the Pokémon fills
-     * the circular widget boldly and is never tiny inside 1x1 or 2x2 cells.
+     * Crops away transparent outer padding so the creature fills circular widgets & Bestiary cards boldly.
      */
     fun trimTransparentBounds(src: Bitmap): Bitmap {
       val w = src.width
@@ -176,7 +170,7 @@ class PokemonSpriteService(private val context: Context) {
         val rowOffset = y * w
         for (x in 0 until w) {
           val alpha = (pixels[rowOffset + x] ushr 24) and 0xFF
-          if (alpha > 16) {
+          if (alpha > 20) {
             if (x < minX) minX = x
             if (x > maxX) maxX = x
             if (y < minY) minY = y

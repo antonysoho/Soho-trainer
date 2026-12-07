@@ -41,7 +41,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Soho Poké-Widget: Circular Interactive Collectible Companion (1x1 to 2x2) -->
+        <!-- Soho Screensaver Widget: Circular Interactive Collectible Companion (1x1 to 2x2) -->
         <receiver
             android:name=".widgets.PokeCatchWidgetReceiver"
             android:exported="true"
@@ -54,6 +54,32 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/poke_catch_widget_info" />
+        </receiver>
+
+        <!-- Soho Music Widget with active companion -->
+        <receiver
+            android:name=".widgets.MusicWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_music_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/music_widget_info" />
+        </receiver>
+
+        <!-- Soho Weather + Companion Widget -->
+        <receiver
+            android:name=".widgets.WeatherPokemonWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_weather_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/weather_pokemon_widget_info" />
         </receiver>
     </application>
 </manifest>

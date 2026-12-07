@@ -17,26 +17,35 @@ val Typography =
   Typography(
     displayLarge =
       TextStyle(
-        fontFamily = DotMatrixFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
-        letterSpacing = 0.5.sp,
+        fontFamily = DisplayFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.5).sp,
       ),
     headlineMedium =
       TextStyle(
-        fontFamily = DotMatrixFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = 0.4.sp,
+        fontFamily = DisplayFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.2).sp,
+      ),
+    headlineSmall =
+      TextStyle(
+        fontFamily = DisplayFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 19.sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.2).sp,
       ),
     titleLarge =
       TextStyle(
-        fontFamily = DisplayFontFamily,
+        fontFamily = BodyFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
+        fontSize = 19.sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.2).sp,
       ),
     titleMedium =
       TextStyle(
@@ -59,13 +68,19 @@ val Typography =
         fontSize = 13.sp,
         lineHeight = 18.sp,
       ),
+    bodySmall =
+      TextStyle(
+        fontFamily = BodyFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 17.sp,
+      ),
     labelLarge =
       TextStyle(
-        fontFamily = MonoFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp,
+        fontFamily = BodyFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
       ),
     labelMedium =
       TextStyle(
@@ -73,14 +88,14 @@ val Typography =
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 15.sp,
-        letterSpacing = 0.6.sp,
+        letterSpacing = 0.2.sp,
       ),
     labelSmall =
       TextStyle(
-        fontFamily = DotMatrixFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 9.sp,
+        fontFamily = MonoFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 10.sp,
         lineHeight = 13.sp,
-        letterSpacing = 0.5.sp,
+        letterSpacing = 0.2.sp,
       ),
   )

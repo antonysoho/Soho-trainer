@@ -1,5 +1,9 @@
 <resources>
-    <string name="app_name">Soho pokemon</string>
-    <string name="widget_poke_label">Soho Poké-Виджет</string>
-    <string name="widget_poke_desc">Круглый интерактивный поке-виджет (1×1 — 2×2): погода, музыка, батарея, сон и эволюция</string>
+    <string name="app_name">Soho trainer</string>
+    <string name="widget_poke_label">Soho Screensaver</string>
+    <string name="widget_poke_desc">Circular interactive companion widget (1×1 — 2×2): weather, music, battery ring, sleep &amp; evolution</string>
+    <string name="widget_music_label">Soho Music + Companion</string>
+    <string name="widget_music_desc">Music player controls with your dancing pixel companion</string>
+    <string name="widget_weather_label">Soho Weather + Companion</string>
+    <string name="widget_weather_desc">Live local weather paired with your active screensaver companion</string>
 </resources>

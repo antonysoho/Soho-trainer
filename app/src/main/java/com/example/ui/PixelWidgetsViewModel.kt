@@ -5,10 +5,11 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.net.Uri
 import android.os.Build
+import android.view.KeyEvent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.PixelWidgetsApp
 import com.example.data.local.WidgetSuiteRepository
+import com.example.data.model.AppLanguage
 import com.example.data.model.HabitatTheme
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokeGameState
@@ -17,10 +18,14 @@ import com.example.data.model.PokemonConditionSnapshot
 import com.example.data.model.PokemonHat
 import com.example.services.DeviceBatteryReader
 import com.example.services.EvolutionNotificationHelper
+import com.example.services.MusicPlayerHelper
+import com.example.services.MusicSnapshot
 import com.example.services.PhoneBatteryStatus
 import com.example.services.PokemonSpriteService
 import com.example.services.WeatherService
+import com.example.widgets.MusicWidgetReceiver
 import com.example.widgets.PokeCatchWidgetReceiver
+import com.example.widgets.WeatherPokemonWidgetReceiver
 import com.example.widgets.WidgetUpdateCoordinator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,17 +54,19 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   private val _batteryStatus = MutableStateFlow(batteryReader.readPhoneBattery())
   val batteryStatus: StateFlow<PhoneBatteryStatus> = _batteryStatus.asStateFlow()
 
-  private val _isMusicPlaying = MutableStateFlow(PixelWidgetsApp.isDeviceMusicPlaying(appContext))
+  private val _musicSnapshot = MutableStateFlow(MusicPlayerHelper.readSnapshot(appContext))
+  val musicSnapshot: StateFlow<MusicSnapshot> = _musicSnapshot.asStateFlow()
+
   private val _clockTickMillis = MutableStateFlow(System.currentTimeMillis())
 
   val conditionSnapshot: StateFlow<PokemonConditionSnapshot> =
-    combine(pokeState, _batteryStatus, _isMusicPlaying, _clockTickMillis) { state, bat, music, now ->
+    combine(pokeState, _batteryStatus, _musicSnapshot, _clockTickMillis) { state, bat, music, now ->
       PokeGameCatalog.evaluateCondition(
         state = state,
         batteryPercent = bat.percent,
         isCharging = bat.isCharging,
         phoneTempCelsius = bat.tempCelsius,
-        isMusicPlaying = music,
+        isMusicPlaying = music.isPlaying,
         nowMillis = now,
       )
     }.stateIn(
@@ -88,23 +95,39 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   init {
     refreshAll()
     viewModelScope.launch {
-      var prevMusic = _isMusicPlaying.value
+      var prevMusicPlaying = _musicSnapshot.value.isPlaying
+      var ticks = 0
       while (true) {
         delay(1_500L)
+        ticks += 1
         _clockTickMillis.value = System.currentTimeMillis()
         _batteryStatus.value = batteryReader.readPhoneBattery()
-        val nowMusic = PixelWidgetsApp.isDeviceMusicPlaying(appContext)
-        _isMusicPlaying.value = nowMusic
-        if (nowMusic != prevMusic) {
-          prevMusic = nowMusic
-          if (nowMusic) {
-            repository.updatePokeGame { cur ->
-              PokeGameCatalog.evaluateAchievements(
-                cur.copy(musicDanceSeenCount = cur.musicDanceSeenCount + 1)
-              )
-            }
+        val snap = MusicPlayerHelper.readSnapshot(appContext)
+        _musicSnapshot.value = snap
+
+        if (snap.isPlaying != prevMusicPlaying) {
+          prevMusicPlaying = snap.isPlaying
+          if (snap.isPlaying) {
+            val before = repository.getPokeGameState()
+            val after =
+              repository.updatePokeGame { cur ->
+                PokeGameCatalog.evaluateAchievements(
+                  cur.copy(musicDanceSeenCount = cur.musicDanceSeenCount + 1)
+                )
+              }
+            EvolutionNotificationHelper.dispatchPendingSystemNotifications(appContext, before, after)
           }
-          WidgetUpdateCoordinator.updatePokeWidget(appContext)
+          WidgetUpdateCoordinator.updateAllWidgets(appContext)
+        }
+
+        // Periodically credit screensaver Lv.1-99 XP while app is open (~every 15 seconds)
+        if (ticks % 10 == 0) {
+          val before = repository.getPokeGameState()
+          val after = repository.updatePokeGame { PokeGameCatalog.syncScreensaverProgress(it) }
+          EvolutionNotificationHelper.dispatchPendingSystemNotifications(appContext, before, after)
+          if (after.screensaverDexNumber.let { after.caughtEntries[it]?.level != before.caughtEntries[it]?.level }) {
+            WidgetUpdateCoordinator.updateAllWidgets(appContext)
+          }
         }
       }
     }
@@ -114,13 +137,21 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
     _statusBanner.value = null
   }
 
+  fun setLanguage(lang: AppLanguage) {
+    viewModelScope.launch {
+      repository.setLanguage(lang)
+      _clockTickMillis.value = System.currentTimeMillis()
+      WidgetUpdateCoordinator.updateAllWidgets(appContext)
+    }
+  }
+
   fun refreshNotificationPermissionState() {
     _hasNotificationPermission.value = EvolutionNotificationHelper.hasNotificationPermission(appContext)
   }
 
   fun refreshAll() {
     _batteryStatus.value = batteryReader.readPhoneBattery()
-    _isMusicPlaying.value = PixelWidgetsApp.isDeviceMusicPlaying(appContext)
+    _musicSnapshot.value = MusicPlayerHelper.readSnapshot(appContext)
     _clockTickMillis.value = System.currentTimeMillis()
     reconcileEvolutionsAndSpawns()
     refreshWeather(silent = true)
@@ -136,36 +167,34 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
       updated.wildSpawnDexNumber?.let { spriteService.ensureSpriteCached(it) }
       updated.pendingEvolutionRevealDex?.let { spriteService.ensureSpriteCached(it) }
 
-      val oldNotifIds = before.notifications.map { it.id }.toSet()
-      val newEvos = updated.notifications.filter { it.kind == "EVOLUTION" && !oldNotifIds.contains(it.id) }
-      newEvos.forEach { note ->
-        EvolutionNotificationHelper.postEvolutionUnlockedNotification(
-          context = appContext,
-          title = note.title,
-          message = note.message,
-          dexNumber = note.dexNumber,
-        )
-      }
-      if (newEvos.isNotEmpty() || before.wildSpawnDexNumber != updated.wildSpawnDexNumber) {
-        WidgetUpdateCoordinator.updatePokeWidget(appContext)
+      EvolutionNotificationHelper.dispatchPendingSystemNotifications(appContext, before, updated)
+      val newNotifCount = updated.notifications.size - before.notifications.size
+      if (newNotifCount > 0 || before.wildSpawnDexNumber != updated.wildSpawnDexNumber) {
+        WidgetUpdateCoordinator.updateAllWidgets(appContext)
       }
     }
   }
 
   fun tapCompanionOrCatch() {
     viewModelScope.launch {
-      val current = repository.getPokeGameState()
-      if (current.wildSpawnDexNumber != null) {
-        val caughtDex = current.wildSpawnDexNumber
+      val before = repository.getPokeGameState()
+      val lang = before.language
+      if (before.wildSpawnDexNumber != null) {
+        val caughtDex = before.wildSpawnDexNumber
         val after = repository.updatePokeGame { PokeGameCatalog.catchWildPokemon(it) }
+        EvolutionNotificationHelper.dispatchPendingSystemNotifications(appContext, before, after)
         spriteService.ensureSpriteCached(after.screensaverDexNumber)
         val poke = PokeGameCatalog.findByDex(caughtDex)
-        _statusBanner.value = "Пойман #${caughtDex.toString().padStart(3, '0')} ${poke.nameRu}!"
-        WidgetUpdateCoordinator.updatePokeWidget(appContext)
+        val num = caughtDex.toString().padStart(3, '0')
+        _statusBanner.value =
+          if (lang == AppLanguage.RU) "Пойман #$num ${poke.displayName(lang)}!"
+          else "Caught #$num ${poke.displayName(lang)}!"
+        WidgetUpdateCoordinator.updateAllWidgets(appContext)
       } else {
         val reacted = repository.updatePokeGame { PokeGameCatalog.reactToWidgetTap(it) }
+        EvolutionNotificationHelper.dispatchPendingSystemNotifications(appContext, before, reacted)
         _clockTickMillis.value = System.currentTimeMillis()
-        WidgetUpdateCoordinator.updatePokeWidget(appContext)
+        WidgetUpdateCoordinator.updateAllWidgets(appContext)
         val tapStamp = reacted.lastTapReactionAtMillis
         delay(PokeGameCatalog.TAP_REACTION_DURATION_MS + 250L)
         if (repository.getPokeGameState().lastTapReactionAtMillis == tapStamp) {
@@ -178,11 +207,16 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
 
   fun setScreensaver(dexNumber: Int) {
     viewModelScope.launch {
+      val before = repository.getPokeGameState()
+      val lang = before.language
       val updated = repository.setScreensaverPokemon(dexNumber)
+      EvolutionNotificationHelper.dispatchPendingSystemNotifications(appContext, before, updated)
       spriteService.ensureSpriteCached(dexNumber)
-      WidgetUpdateCoordinator.updatePokeWidget(appContext)
-      val name = PokeGameCatalog.findByDex(dexNumber).nameRu
-      _statusBanner.value = "$name установлен на круглый скринсейвер!"
+      WidgetUpdateCoordinator.updateAllWidgets(appContext)
+      val name = PokeGameCatalog.findByDex(dexNumber).displayName(lang)
+      _statusBanner.value =
+        if (lang == AppLanguage.RU) "$name установлен на круглый скринсейвер!"
+        else "$name set as your circular screensaver!"
       if (updated.pendingEvolutionRevealDex == dexNumber) {
         repository.updatePokeGame { PokeGameCatalog.dismissEvolutionReveal(it) }
       }
@@ -192,33 +226,45 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   fun setHabitat(theme: HabitatTheme) {
     viewModelScope.launch {
       repository.setHabitatTheme(theme)
-      WidgetUpdateCoordinator.updatePokeWidget(appContext)
+      WidgetUpdateCoordinator.updateAllWidgets(appContext)
     }
   }
 
   fun equipHat(hat: PokemonHat) {
     viewModelScope.launch {
+      val lang = repository.getPokeGameState().language
       repository.setEquippedHat(hat)
-      WidgetUpdateCoordinator.updatePokeWidget(appContext)
+      WidgetUpdateCoordinator.updateAllWidgets(appContext)
       _statusBanner.value =
-        if (hat == PokemonHat.NONE) "Шапка снята" else "Надета шапка: ${hat.label}"
+        if (hat == PokemonHat.NONE) {
+          if (lang == AppLanguage.RU) "Шапка снята" else "Hat removed"
+        } else {
+          if (lang == AppLanguage.RU) "Надета шапка: ${hat.localizedLabel(lang)}"
+          else "Equipped hat: ${hat.localizedLabel(lang)}"
+        }
     }
   }
 
   fun applySpecialAura(dexNumber: Int, aura: PokemonAura) {
     viewModelScope.launch {
       var errorMsg: String? = null
-      repository.updatePokeGame { cur ->
-        val res = PokeGameCatalog.applySpecialAuraToPokemon(cur, dexNumber, aura)
-        res.onFailure { errorMsg = it.message }
-        res.getOrDefault(cur)
-      }
+      val before = repository.getPokeGameState()
+      val lang = before.language
+      val after =
+        repository.updatePokeGame { cur ->
+          val res = PokeGameCatalog.applySpecialAuraToPokemon(cur, dexNumber, aura)
+          res.onFailure { errorMsg = it.message }
+          res.getOrDefault(cur)
+        }
       if (errorMsg != null) {
         _statusBanner.value = errorMsg
       } else {
-        val name = PokeGameCatalog.findByDex(dexNumber).nameRu
-        _statusBanner.value = "$name получил особую ауру: ${aura.label}!"
-        WidgetUpdateCoordinator.updatePokeWidget(appContext)
+        EvolutionNotificationHelper.dispatchPendingSystemNotifications(appContext, before, after)
+        val name = PokeGameCatalog.findByDex(dexNumber).displayName(lang)
+        _statusBanner.value =
+          if (lang == AppLanguage.RU) "$name получил особую ауру: ${aura.localizedLabel(lang)}!"
+          else "$name unlocked special aura: ${aura.localizedLabel(lang)}!"
+        WidgetUpdateCoordinator.updateAllWidgets(appContext)
       }
     }
   }
@@ -226,6 +272,7 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   fun startEvolution(fromDex: Int, toDex: Int) {
     viewModelScope.launch {
       var errorMsg: String? = null
+      val lang = repository.getPokeGameState().language
       repository.updatePokeGame { cur ->
         val res = PokeGameCatalog.startEvolution(cur, fromDex, toDex)
         res.onFailure { errorMsg = it.message }
@@ -235,10 +282,12 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
         _statusBanner.value = errorMsg
       } else {
         spriteService.ensureSpriteCached(toDex)
-        val fromName = PokeGameCatalog.findByDex(fromDex).nameRu
-        val toName = PokeGameCatalog.findByDex(toDex).nameRu
-        _statusBanner.value = "Запущена 24ч эволюция: $fromName → $toName!"
-        WidgetUpdateCoordinator.updatePokeWidget(appContext)
+        val fromName = PokeGameCatalog.findByDex(fromDex).displayName(lang)
+        val toName = PokeGameCatalog.findByDex(toDex).displayName(lang)
+        _statusBanner.value =
+          if (lang == AppLanguage.RU) "Запущена 24ч эволюция: $fromName → $toName!"
+          else "Started 24h evolution: $fromName → $toName!"
+        WidgetUpdateCoordinator.updateAllWidgets(appContext)
       }
     }
   }
@@ -257,26 +306,34 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
 
   fun exportBackup(uri: Uri) {
     viewModelScope.launch {
+      val lang = repository.getPokeGameState().language
       repository.exportBackupToUri(uri)
         .onSuccess { count ->
-          _statusBanner.value = "Бэкап сохранён! Записано покемонов: $count"
+          _statusBanner.value =
+            if (lang == AppLanguage.RU) "Бэкап сохранён! Записано форм: $count"
+            else "Backup saved! Entries exported: $count"
         }
         .onFailure { err ->
-          _statusBanner.value = err.message ?: "Ошибка сохранения бэкапа"
+          _statusBanner.value =
+            err.message ?: if (lang == AppLanguage.RU) "Ошибка сохранения бэкапа" else "Backup export error"
         }
     }
   }
 
   fun importBackup(uri: Uri) {
     viewModelScope.launch {
+      val lang = repository.getPokeGameState().language
       repository.importBackupFromUri(uri)
         .onSuccess { restored ->
           spriteService.ensureSpriteCached(restored.screensaverDexNumber)
-          WidgetUpdateCoordinator.updatePokeWidget(appContext)
-          _statusBanner.value = "Прогресс восстановлен! Покемонов в Покедексе: ${restored.caughtEntries.size}"
+          WidgetUpdateCoordinator.updateAllWidgets(appContext)
+          _statusBanner.value =
+            if (lang == AppLanguage.RU) "Прогресс восстановлен! Открыто в Бестиарии: ${restored.caughtEntries.size}"
+            else "Progress restored! Bestiary entries: ${restored.caughtEntries.size}"
         }
         .onFailure { err ->
-          _statusBanner.value = err.message ?: "Ошибка чтения файла бэкапа"
+          _statusBanner.value =
+            err.message ?: if (lang == AppLanguage.RU) "Ошибка чтения файла бэкапа" else "Backup import error"
         }
     }
   }
@@ -284,12 +341,15 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   fun refreshWeather(silent: Boolean = false) {
     viewModelScope.launch {
       if (!silent) _isBusy.value = true
-      val curWeather = repository.getPokeGameState().weather
-      val fresh = weatherService.refreshWeather(curWeather)
+      val state = repository.getPokeGameState()
+      val lang = state.language
+      val fresh = weatherService.refreshWeather(state.weather)
       repository.updatePokeGame { it.copy(weather = fresh) }
-      WidgetUpdateCoordinator.updatePokeWidget(appContext)
+      WidgetUpdateCoordinator.updateAllWidgets(appContext)
       if (!silent) {
-        _statusBanner.value = "Погода обновлена: ${fresh.cityName} ${fresh.tempCelsius.toInt()}°C"
+        _statusBanner.value =
+          if (lang == AppLanguage.RU) "Погода обновлена: ${fresh.cityName} ${fresh.tempCelsius.toInt()}°C"
+          else "Weather updated: ${fresh.cityName} ${fresh.tempCelsius.toInt()}°C"
       }
       _isBusy.value = false
     }
@@ -298,14 +358,21 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   fun searchCityWeather(cityQuery: String) {
     viewModelScope.launch {
       _isBusy.value = true
+      val lang = repository.getPokeGameState().language
       weatherService.searchCityAndFetchWeather(cityQuery)
         .onSuccess { snapshot ->
           repository.updatePokeGame { it.copy(weather = snapshot) }
-          WidgetUpdateCoordinator.updatePokeWidget(appContext)
-          _statusBanner.value = "Погода: ${snapshot.cityName}, ${snapshot.tempCelsius.toInt()}°C (${snapshot.condition.label})"
+          WidgetUpdateCoordinator.updateAllWidgets(appContext)
+          _statusBanner.value =
+            if (lang == AppLanguage.RU) {
+              "Погода: ${snapshot.cityName}, ${snapshot.tempCelsius.toInt()}°C (${snapshot.condition.localizedLabel(lang)})"
+            } else {
+              "Weather: ${snapshot.cityName}, ${snapshot.tempCelsius.toInt()}°C (${snapshot.condition.localizedLabel(lang)})"
+            }
         }
         .onFailure { err ->
-          _statusBanner.value = err.message ?: "Не удалось загрузить погоду"
+          _statusBanner.value =
+            err.message ?: if (lang == AppLanguage.RU) "Не удалось загрузить погоду" else "Could not fetch weather"
         }
       _isBusy.value = false
     }
@@ -314,29 +381,87 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   fun fetchWeatherByGps() {
     viewModelScope.launch {
       _isBusy.value = true
+      val lang = repository.getPokeGameState().language
       weatherService.fetchWeatherByDeviceLocation()
         .onSuccess { snapshot ->
           repository.updatePokeGame { it.copy(weather = snapshot) }
-          WidgetUpdateCoordinator.updatePokeWidget(appContext)
-          _statusBanner.value = "Погода по геолокации: ${snapshot.tempCelsius.toInt()}°C (${snapshot.condition.label})"
+          WidgetUpdateCoordinator.updateAllWidgets(appContext)
+          _statusBanner.value =
+            if (lang == AppLanguage.RU) {
+              "Погода по геолокации: ${snapshot.tempCelsius.toInt()}°C (${snapshot.condition.localizedLabel(lang)})"
+            } else {
+              "GPS weather: ${snapshot.tempCelsius.toInt()}°C (${snapshot.condition.localizedLabel(lang)})"
+            }
         }
         .onFailure { err ->
-          _statusBanner.value = err.message ?: "Не удалось определить погоду по GPS"
+          _statusBanner.value =
+            err.message ?: if (lang == AppLanguage.RU) "Не удалось определить погоду по GPS" else "GPS weather unavailable"
         }
       _isBusy.value = false
     }
   }
 
+  fun toggleMusicPlayPause() {
+    sendMediaCommandAndRefresh(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+  }
+
+  fun nextMusicTrack() {
+    sendMediaCommandAndRefresh(KeyEvent.KEYCODE_MEDIA_NEXT)
+  }
+
+  fun previousMusicTrack() {
+    sendMediaCommandAndRefresh(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+  }
+
+  fun openMusicPlayerApp() {
+    MusicPlayerHelper.openSystemMusicApp(appContext)
+  }
+
+  private fun sendMediaCommandAndRefresh(keyCode: Int) {
+    viewModelScope.launch {
+      MusicPlayerHelper.sendMediaKey(appContext, keyCode)
+      delay(260L)
+      _musicSnapshot.value = MusicPlayerHelper.readSnapshot(appContext)
+      _clockTickMillis.value = System.currentTimeMillis()
+      WidgetUpdateCoordinator.updateAllWidgets(appContext)
+    }
+  }
+
   fun pinCircularWidgetToHomeScreen() {
+    val lang = pokeState.value.language
+    val label = if (lang == AppLanguage.RU) "Soho Скринсейвер" else "Soho Screensaver"
+    pinWidgetComponent(PokeCatchWidgetReceiver::class.java, label, lang)
+  }
+
+  fun pinMusicWidgetToHomeScreen() {
+    val lang = pokeState.value.language
+    val label = if (lang == AppLanguage.RU) "Soho Музыка + Компаньон" else "Soho Music + Companion"
+    pinWidgetComponent(MusicWidgetReceiver::class.java, label, lang)
+  }
+
+  fun pinWeatherWidgetToHomeScreen() {
+    val lang = pokeState.value.language
+    val label = if (lang == AppLanguage.RU) "Soho Погода + Компаньон" else "Soho Weather + Companion"
+    pinWidgetComponent(WeatherPokemonWidgetReceiver::class.java, label, lang)
+  }
+
+  private fun pinWidgetComponent(receiverClass: Class<*>, label: String, lang: AppLanguage) {
     val manager = AppWidgetManager.getInstance(appContext)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.isRequestPinAppWidgetSupported) {
-      val provider = ComponentName(appContext, PokeCatchWidgetReceiver::class.java)
+      val provider = ComponentName(appContext, receiverClass)
       val requested = manager.requestPinAppWidget(provider, null, null)
       _statusBanner.value =
-        if (requested) "Запрос на добавление круглого поке-виджета отправлен"
-        else "Добавьте «Soho Poké-Виджет» через меню виджетов рабочего стола"
+        if (lang == AppLanguage.RU) {
+          if (requested) "Запрос на добавление виджета «$label» отправлен"
+          else "Добавьте «$label» через меню виджетов рабочего стола"
+        } else {
+          if (requested) "Pin request sent for “$label”"
+          else "Add “$label” from your home screen widgets menu"
+        }
     } else {
-      _statusBanner.value = "Удерживайте палец на рабочем столе → Виджеты → Soho Poké-Виджет"
+      _statusBanner.value =
+        if (lang == AppLanguage.RU) "Удерживайте палец на рабочем столе → Виджеты → $label"
+        else "Long press Home Screen → Widgets → $label"
     }
   }
 }

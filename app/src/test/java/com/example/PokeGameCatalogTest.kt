@@ -71,4 +71,31 @@ class PokeGameCatalogTest {
     assertEquals(6, accepted.screensaverDexNumber)
     assertNull(accepted.wildSpawnDexNumber)
   }
+
+  @Test
+  fun pokemonLeveling_takesAroundSevenDaysPassive_andUnlocksCrownAndSpecialVersionAt99() {
+    val startMs = 1_000_000L
+    val initial = PokeGameCatalog.syncScreensaverProgress(PokeGameState(), nowMillis = startMs)
+    assertEquals(1, initial.caughtEntries[1]?.level)
+
+    // After 1 hour purely passive -> early progression, not rushed
+    val oneHour = PokeGameCatalog.syncScreensaverProgress(initial, nowMillis = startMs + 3_600_000L)
+    val lvl1h = oneHour.caughtEntries.getValue(1).level
+    assertTrue("Expected modest level after 1 hour, got $lvl1h", lvl1h in 2..6)
+
+    // Taps contribute to active Pokémon XP
+    val tapped = PokeGameCatalog.reactToWidgetTap(oneHour, nowMillis = startMs + 3_601_000L)
+    assertEquals(1, tapped.caughtEntries.getValue(1).tapCount)
+
+    // After ~7 days on screensaver -> reaches Lv.99, unlocks Crown + Special Version + Achievement!
+    val sevenDaysMs = 7L * 24L * 60L * 60L * 1000L
+    val maxed = PokeGameCatalog.syncScreensaverProgress(tapped, nowMillis = startMs + sevenDaysMs)
+    val entry = maxed.caughtEntries.getValue(1)
+
+    assertEquals(99, entry.level)
+    assertTrue(entry.specialAura != com.example.data.model.PokemonAura.NONE)
+    assertTrue(maxed.unlockedHats.contains(com.example.data.model.PokemonHat.CROWN))
+    assertTrue(maxed.unlockedAchievementIds.contains("ach_max_level_99"))
+    assertTrue(maxed.notifications.any { it.kind == "ACHIEVEMENT" && it.dexNumber == 1 })
+  }
 }

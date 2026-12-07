@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +60,7 @@ import com.example.data.model.Gen1Pokemon
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokeGameState
 import com.example.services.PokemonSpriteService
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.NothingChalk
 import com.example.ui.theme.NothingRed
 import kotlinx.coroutines.delay
@@ -66,6 +71,7 @@ fun EvolutionLabScreen(
   onStartEvolution: (fromDex: Int, toDex: Int) -> Unit,
   onReconcileNow: () -> Unit,
 ) {
+  val strings = LocalAppStrings.current
   var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
   LaunchedEffect(state.activeEvolutions) {
@@ -95,20 +101,20 @@ fun EvolutionLabScreen(
   ) {
     item {
       Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0xFF14161D),
+        border = BorderStroke(0.8.dp, Color(0xFF262934)),
         modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
       ) {
         Column(modifier = Modifier.padding(18.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Science, contentDescription = null, tint = NothingRed)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Лаборатория эволюции (24ч)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(strings.evoLabTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
           }
           Spacer(modifier = Modifier.height(8.dp))
           Text(
-            text = "Покемонов 2-й и 3-й стадии нельзя поймать в дикой природе — только честная эволюция за 24 часа реального времени без конфет.",
+            text = strings.evoLabDesc,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -119,7 +125,7 @@ fun EvolutionLabScreen(
     if (state.activeEvolutions.isNotEmpty()) {
       item {
         Text(
-          text = "Активные камеры эволюции (${state.activeEvolutions.size})",
+          text = strings.activeEvoChambersFormat.format(state.activeEvolutions.size),
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
           modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
@@ -137,7 +143,7 @@ fun EvolutionLabScreen(
 
     item {
       Text(
-        text = "Доступные к эволюции (${evolvableOwned.size})",
+        text = strings.readyToEvolveFormat.format(evolvableOwned.size),
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
@@ -147,15 +153,15 @@ fun EvolutionLabScreen(
     if (evolvableOwned.isEmpty()) {
       item {
         Surface(
-          shape = RoundedCornerShape(20.dp),
-          color = MaterialTheme.colorScheme.surfaceContainer,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          shape = RoundedCornerShape(18.dp),
+          color = Color(0xFF14161D),
+          border = BorderStroke(0.8.dp, Color(0xFF262934)),
           modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
         ) {
           Column(modifier = Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Rounded.HourglassTop, contentDescription = null, tint = NothingRed)
             Spacer(modifier = Modifier.height(6.dp))
-            Text("Все пойманные формы пока эволюционируют или уже в финальной стадии.", style = MaterialTheme.typography.bodyMedium)
+            Text(strings.noReadyToEvolve, style = MaterialTheme.typography.bodyMedium)
           }
         }
       }
@@ -178,6 +184,7 @@ private fun ActiveEvolutionCard(
   onClaimReady: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val strings = LocalAppStrings.current
   val fromPoke = PokeGameCatalog.findByDex(task.fromDex)
   val toPoke = PokeGameCatalog.findByDex(task.toDex)
   val total = (task.completesAtMillis - task.startedAtMillis).coerceAtLeast(1L)
@@ -191,9 +198,9 @@ private fun ActiveEvolutionCard(
   val timeFormatted = "%02d:%02d:%02d".format(hours, mins, secs)
 
   Surface(
-    shape = RoundedCornerShape(22.dp),
-    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    border = BorderStroke(1.5.dp, if (isReady) Color(0xFFF5B400) else NothingRed),
+    shape = RoundedCornerShape(18.dp),
+    color = Color(0xFF14161D),
+    border = BorderStroke(1.2.dp, if (isReady) Color(0xFFF5B400) else NothingRed),
     modifier = modifier,
   ) {
     Column(modifier = Modifier.padding(16.dp)) {
@@ -203,9 +210,13 @@ private fun ActiveEvolutionCard(
         PokemonSpriteThumb(toPoke.dexNumber, 48)
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-          Text("${fromPoke.nameRu} → ${toPoke.nameRu}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
           Text(
-            text = if (isReady) "Форма открыта!" else "Осталось $timeFormatted",
+            text = "${fromPoke.displayName(strings.lang)} → ${toPoke.displayName(strings.lang)}",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            text = if (isReady) strings.formUnlocked else strings.timeRemainingFormat.format(timeFormatted),
             style = MaterialTheme.typography.labelLarge,
             color = if (isReady) Color(0xFFF5B400) else NothingRed,
             fontWeight = FontWeight.Bold,
@@ -225,7 +236,7 @@ private fun ActiveEvolutionCard(
           colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF5B400), contentColor = Color(0xFF0E0F11)),
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Text("Открыть новую форму!")
+          Text(strings.claimNewFormBtn)
         }
       }
     }
@@ -238,15 +249,16 @@ private fun ReadyToEvolveCard(
   onStart: (Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val strings = LocalAppStrings.current
   var selectedTargetDex by remember(fromPokemon.dexNumber) {
     mutableIntStateOf(fromPokemon.evolvesToDexes.first())
   }
   val targetPoke = PokeGameCatalog.findByDex(selectedTargetDex)
 
   Surface(
-    shape = RoundedCornerShape(20.dp),
-    color = MaterialTheme.colorScheme.surfaceContainer,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    shape = RoundedCornerShape(18.dp),
+    color = Color(0xFF14161D),
+    border = BorderStroke(0.8.dp, Color(0xFF262934)),
     modifier = modifier,
   ) {
     Column(modifier = Modifier.padding(14.dp)) {
@@ -256,9 +268,13 @@ private fun ReadyToEvolveCard(
         PokemonSpriteThumb(targetPoke.dexNumber, 48)
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-          Text("${fromPokemon.nameRu} → ${targetPoke.nameRu}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
           Text(
-            text = "Длительность: 24 часа реального времени",
+            text = "${fromPokemon.displayName(strings.lang)} → ${targetPoke.displayName(strings.lang)}",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            text = strings.duration24hLabel,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -276,7 +292,7 @@ private fun ReadyToEvolveCard(
             FilterChip(
               selected = selectedTargetDex == branchDex,
               onClick = { selectedTargetDex = branchDex },
-              label = { Text(branch.nameRu) },
+              label = { Text(branch.displayName(strings.lang)) },
               colors = FilterChipDefaults.filterChipColors(selectedContainerColor = NothingRed, selectedLabelColor = NothingChalk),
             )
           }
@@ -289,29 +305,62 @@ private fun ReadyToEvolveCard(
         colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
         modifier = Modifier.fillMaxWidth().testTag("start_evo_${fromPokemon.dexNumber}"),
       ) {
-        Text("Запустить эволюцию (24ч)")
+        Text(strings.startEvoBtn)
       }
     }
   }
 }
 
+/**
+ * Renders trimmed, chunky nearest-neighbor pixel sprite via [PokemonSpriteService] so every UI
+ * thumbnail matches crisp pixel hardware aesthetics instead of padded 96px thumbnails.
+ */
+@Composable
+fun ChunkyPixelSprite(
+  dexNumber: Int,
+  sizeDp: Int,
+  contentDescription: String,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  val spriteService = remember(context) { PokemonSpriteService(context) }
+  val cachedBmp = remember(dexNumber) { spriteService.loadCachedSpriteBitmap(dexNumber) }
+  val bmp by produceState<Bitmap?>(initialValue = cachedBmp, key1 = dexNumber) {
+    if (value == null) {
+      value = spriteService.ensureSpriteCached(dexNumber)
+    }
+  }
+
+  if (bmp != null) {
+    Image(
+      bitmap = bmp!!.asImageBitmap(),
+      contentDescription = contentDescription,
+      filterQuality = FilterQuality.None,
+      modifier = modifier.size(sizeDp.dp),
+    )
+  } else {
+    AsyncImage(
+      model = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/$dexNumber.png",
+      contentDescription = contentDescription,
+      filterQuality = FilterQuality.None,
+      modifier = modifier.size(sizeDp.dp),
+    )
+  }
+}
+
 @Composable
 fun PokemonSpriteThumb(dexNumber: Int, sizeDp: Int) {
-  val context = LocalContext.current
-  val cachedFile = remember(dexNumber) { PokemonSpriteService(context).spriteFile(dexNumber) }
-  val model: Any =
-    if (cachedFile.exists()) cachedFile
-    else "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/$dexNumber.png"
+  val strings = LocalAppStrings.current
+  val desc = PokeGameCatalog.findByDex(dexNumber).displayName(strings.lang)
 
   Box(
     modifier = Modifier.size(sizeDp.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
     contentAlignment = Alignment.Center,
   ) {
-    AsyncImage(
-      model = model,
-      contentDescription = PokeGameCatalog.findByDex(dexNumber).nameRu,
-      filterQuality = FilterQuality.None,
-      modifier = Modifier.size((sizeDp - 6).dp),
+    ChunkyPixelSprite(
+      dexNumber = dexNumber,
+      sizeDp = (sizeDp - 6).coerceAtLeast(16),
+      contentDescription = desc,
     )
   }
 }

@@ -11,6 +11,8 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.example.data.local.WidgetSuiteRepository
 import com.example.data.model.PokeGameCatalog
+import com.example.services.EvolutionNotificationHelper
+import com.example.services.MusicPlayerHelper
 import com.example.services.PokemonSpriteService
 import com.example.services.WidgetWorkScheduler
 import com.example.widgets.WidgetUpdateCoordinator
@@ -25,28 +27,38 @@ class PixelWidgetsApp : Application(), Configuration.Provider {
   private val screenAndPowerReceiver =
     object : BroadcastReceiver() {
       override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        if (action.contains("music", ignoreCase = true) || action.contains("spotify", ignoreCase = true)) {
+          MusicPlayerHelper.updateFromBroadcast(intent)
+        }
         val pending = goAsync()
         appScope.launch {
           runCatching {
             val repo = WidgetSuiteRepository(context)
             val spriteService = PokemonSpriteService(context)
-            when (intent.action) {
+            when (action) {
               Intent.ACTION_SCREEN_OFF -> {
                 repo.markScreenOff()
               }
               Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_ON -> {
-                repo.markScreenOn()
+                val beforeScreen = repo.getPokeGameState()
+                val afterScreenOn = repo.markScreenOn()
+                EvolutionNotificationHelper.dispatchPendingSystemNotifications(context, beforeScreen, afterScreenOn)
                 val cachedPool = spriteService.cachedStage1DexPool()
                 val updated =
                   repo.updatePokeGame { cur ->
                     PokeGameCatalog.maybeAutoSpawn(cur, cachedDexPool = cachedPool)
                   }
+                EvolutionNotificationHelper.dispatchPendingSystemNotifications(context, afterScreenOn, updated)
                 updated.wildSpawnDexNumber?.let { spriteService.ensureSpriteCached(it) }
                 spriteService.ensureSpriteCached(updated.screensaverDexNumber)
-                WidgetUpdateCoordinator.updatePokeWidget(context)
+                WidgetUpdateCoordinator.updateAllWidgets(context)
               }
               Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED -> {
-                WidgetUpdateCoordinator.updatePokeWidget(context)
+                WidgetUpdateCoordinator.updateAllWidgets(context)
+              }
+              else -> {
+                WidgetUpdateCoordinator.updateAllWidgets(context)
               }
             }
           }
@@ -82,6 +94,10 @@ class PixelWidgetsApp : Application(), Configuration.Provider {
         addAction(Intent.ACTION_USER_PRESENT)
         addAction(Intent.ACTION_POWER_CONNECTED)
         addAction(Intent.ACTION_POWER_DISCONNECTED)
+        addAction("com.android.music.metachanged")
+        addAction("com.android.music.playstatechanged")
+        addAction("com.spotify.music.metadatachanged")
+        addAction("com.spotify.music.playbackstatechanged")
       }
     ContextCompat.registerReceiver(
       this,

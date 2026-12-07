@@ -58,20 +58,14 @@ class WidgetTelemetrySyncWorker(
     spriteService.ensureSpriteCached(spriteTarget)
     updatedPoke.pendingEvolutionRevealDex?.let { spriteService.ensureSpriteCached(it) }
 
-    // Fire system notification for newly unlocked 24h evolutions
-    val oldNotifIds = beforeState.notifications.map { it.id }.toSet()
-    updatedPoke.notifications
-      .filter { it.kind == "EVOLUTION" && !oldNotifIds.contains(it.id) }
-      .forEach { note ->
-        EvolutionNotificationHelper.postEvolutionUnlockedNotification(
-          context = applicationContext,
-          title = note.title,
-          message = note.message,
-          dexNumber = note.dexNumber,
-        )
-      }
+    // Fire system notifications for newly unlocked evolutions, achievements, and Lv.99 mastery
+    EvolutionNotificationHelper.dispatchPendingSystemNotifications(
+      context = applicationContext,
+      previous = beforeState,
+      updated = updatedPoke,
+    )
 
-    WidgetUpdateCoordinator.updatePokeWidget(applicationContext)
+    WidgetUpdateCoordinator.updateAllWidgets(applicationContext)
     return Result.success()
   }
 }

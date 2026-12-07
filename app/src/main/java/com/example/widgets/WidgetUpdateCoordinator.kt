@@ -7,4 +7,18 @@ object WidgetUpdateCoordinator {
   suspend fun updatePokeWidget(context: Context) {
     runCatching { PokeCatchWidget().updateAll(context) }
   }
+
+  suspend fun updateMusicWidget(context: Context) {
+    runCatching { MusicWidget().updateAll(context) }
+  }
+
+  suspend fun updateWeatherWidget(context: Context) {
+    runCatching { WeatherPokemonWidget().updateAll(context) }
+  }
+
+  suspend fun updateAllWidgets(context: Context) {
+    updatePokeWidget(context)
+    updateMusicWidget(context)
+    updateWeatherWidget(context)
+  }
 }

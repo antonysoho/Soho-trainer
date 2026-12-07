@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Save
@@ -57,9 +58,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AppLanguage
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokeGameState
 import com.example.data.model.PokemonAura
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.NothingChalk
 import com.example.ui.theme.NothingRed
 import java.text.SimpleDateFormat
@@ -76,9 +79,11 @@ fun TrainerActivityScreen(
   onSetScreensaver: (Int) -> Unit,
   onExportBackup: () -> Unit,
   onImportBackup: () -> Unit,
+  onSelectLanguage: (AppLanguage) -> Unit,
   onOpenInstagram: () -> Unit,
 ) {
-  val formatter = remember { SimpleDateFormat("dd MMM · HH:mm", Locale.getDefault()) }
+  val strings = LocalAppStrings.current
+  val formatter = remember(strings.lang) { SimpleDateFormat("dd MMM · HH:mm", Locale.getDefault()) }
   var showAuraPickerDialog by remember { mutableStateOf(false) }
 
   val unlockedAuras = remember(state.unlockedAuras) {
@@ -91,21 +96,21 @@ fun TrainerActivityScreen(
     verticalArrangement = Arrangement.spacedBy(12.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    // 1. Special Variant Token Banner (if earned!)
+    // 1. Special Variant Token Banner (if earned)
     if (state.pendingSpecialVariantTokens > 0 && unlockedAuras.isNotEmpty()) {
       item {
         Surface(
-          shape = RoundedCornerShape(22.dp),
-          color = Color(0xFF2B210B),
-          border = BorderStroke(1.5.dp, Color(0xFFFBBF24)),
+          shape = RoundedCornerShape(20.dp),
+          color = Color(0xFF231C0B),
+          border = BorderStroke(1.dp, Color(0xFFFBBF24).copy(alpha = 0.7f)),
           modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
         ) {
           Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFFBBF24))
+              Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(18.dp))
               Spacer(modifier = Modifier.width(8.dp))
               Text(
-                text = "Особая версия покемона (Токен ×${state.pendingSpecialVariantTokens})",
+                text = strings.specialTokenTitleFormat.format(state.pendingSpecialVariantTokens),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFFFEF08A),
@@ -113,17 +118,18 @@ fun TrainerActivityScreen(
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-              text = "Награда за достижение! Выберите любого пойманного покемона и подарите ему особую светящуюся ауру.",
+              text = strings.specialTokenDesc,
               style = MaterialTheme.typography.bodySmall,
               color = Color(0xFFFDE68A),
             )
             Spacer(modifier = Modifier.height(10.dp))
             Button(
               onClick = { showAuraPickerDialog = true },
+              shape = RoundedCornerShape(12.dp),
               colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFBBF24), contentColor = Color(0xFF0E0F11)),
               modifier = Modifier.fillMaxWidth().testTag("open_special_aura_picker_btn"),
             ) {
-              Text("Выбрать покемона и ауру")
+              Text(strings.chooseCompanionAuraBtn)
             }
           }
         }
@@ -136,12 +142,12 @@ fun TrainerActivityScreen(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
       ) {
-        Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = NothingRed)
+        Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = NothingRed, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-          text = "Достижения и награды (${state.unlockedAchievementIds.size}/${PokeGameCatalog.achievementsCatalog.size})",
+          text = strings.achievementsTitleFormat.format(state.unlockedAchievementIds.size, PokeGameCatalog.achievementsCatalog.size),
           style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
+          fontWeight = FontWeight.SemiBold,
         )
       }
     }
@@ -150,65 +156,108 @@ fun TrainerActivityScreen(
       val isUnlocked = state.unlockedAchievementIds.contains(ach.id)
       val progress = PokeGameCatalog.achievementProgress(state, ach)
       Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, if (isUnlocked) Color(0xFF00C896) else MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF14161D),
+        border = BorderStroke(0.9.dp, if (isUnlocked) Color(0xFF00C896).copy(alpha = 0.65f) else Color(0xFF262934)),
         modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp).testTag("achievement_card_${ach.id}"),
       ) {
         Column(modifier = Modifier.padding(14.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-              text = ach.title,
+              text = ach.localizedTitle(strings.lang),
               style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
+              fontWeight = FontWeight.SemiBold,
               modifier = Modifier.weight(1f),
             )
             if (isUnlocked) {
               Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF00C896), modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF00C896), modifier = Modifier.size(15.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Открыто", style = MaterialTheme.typography.labelMedium, color = Color(0xFF00C896), fontWeight = FontWeight.Bold)
+                Text(strings.unlockedBadge, style = MaterialTheme.typography.labelSmall, color = Color(0xFF00C896), fontWeight = FontWeight.Bold)
               }
             } else {
               Text("$progress/${ach.target}", style = MaterialTheme.typography.labelLarge, color = NothingRed, fontWeight = FontWeight.Bold)
             }
           }
           Spacer(modifier = Modifier.height(4.dp))
-          Text(ach.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(ach.localizedDesc(strings.lang), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Spacer(modifier = Modifier.height(8.dp))
           LinearProgressIndicator(
             progress = { (progress.toFloat() / ach.target.coerceAtLeast(1)).coerceIn(0f, 1f) },
             color = if (isUnlocked) Color(0xFF00C896) else NothingRed,
-            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
           )
           Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = "Награда: ${ach.rewardSummary}",
-            style = MaterialTheme.typography.labelMedium,
-            color = if (isUnlocked) Color(0xFF00C896) else MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.SemiBold,
+            text = "${strings.rewardPrefix} ${ach.localizedReward(strings.lang)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isUnlocked) Color(0xFF00C896) else MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
     }
 
-    // 3. Backup Export & Import (.json)
+    // 3. Minimalist Flagless Language Selector Card
     item {
       Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF14161D),
+        border = BorderStroke(0.8.dp, Color(0xFF262934)),
+        modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Language, contentDescription = null, tint = NothingRed, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(strings.appLanguageTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+          }
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(AppLanguage.RU to "Русский", AppLanguage.EN to "English").forEach { (lang, label) ->
+              val selected = state.language == lang
+              Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (selected) NothingRed else Color(0xFF1C1F28),
+                border = BorderStroke(0.8.dp, if (selected) NothingRed else Color(0xFF2B2F3C)),
+                modifier =
+                  Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onSelectLanguage(lang) }
+                    .testTag("lang_chip_${lang.code}"),
+              ) {
+                Box(contentAlignment = Alignment.Center) {
+                  Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selected) NothingChalk else MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Backup Export & Import (.json)
+    item {
+      Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF14161D),
+        border = BorderStroke(0.8.dp, Color(0xFF262934)),
         modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
       ) {
         Column(modifier = Modifier.padding(16.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Save, contentDescription = null, tint = NothingRed)
+            Icon(Icons.Rounded.Save, contentDescription = null, tint = NothingRed, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Бэкап коллекции (.json)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(strings.backupTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
           }
           Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = "Выгрузите прогресс Покедекса, шапок, аур и достижений в файл, чтобы восстановить всё после обновления приложения.",
+            text = strings.backupDesc,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -216,41 +265,43 @@ fun TrainerActivityScreen(
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
               onClick = onExportBackup,
+              shape = RoundedCornerShape(12.dp),
               colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
               modifier = Modifier.weight(1f).testTag("export_backup_btn"),
             ) {
-              Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+              Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
               Spacer(modifier = Modifier.width(6.dp))
-              Text("Выгрузить")
+              Text(strings.exportBtn)
             }
             OutlinedButton(
               onClick = onImportBackup,
+              shape = RoundedCornerShape(12.dp),
               modifier = Modifier.weight(1f).testTag("import_backup_btn"),
             ) {
-              Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+              Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
               Spacer(modifier = Modifier.width(6.dp))
-              Text("Загрузить")
+              Text(strings.importBtn)
             }
           }
         }
       }
     }
 
-    // 4. System Notification Toggle & Inbox
+    // 5. System Notification Toggle & Inbox
     item {
       Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
       ) {
         Text(
-          text = "Уведомления (${state.notifications.size})",
+          text = strings.notificationsTitleFormat.format(state.notifications.size),
           style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
+          fontWeight = FontWeight.SemiBold,
           modifier = Modifier.weight(1f),
         )
         if (state.notifications.any { !it.isRead }) {
-          OutlinedButton(onClick = onMarkAllRead) {
-            Text("Прочитать всё")
+          OutlinedButton(onClick = onMarkAllRead, shape = RoundedCornerShape(10.dp)) {
+            Text(strings.markAllReadBtn)
           }
         }
       }
@@ -260,11 +311,12 @@ fun TrainerActivityScreen(
       item {
         OutlinedButton(
           onClick = onRequestNotificationPermission,
+          shape = RoundedCornerShape(14.dp),
           modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
         ) {
           Icon(Icons.Rounded.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Разрешить системные уведомления об эволюции")
+          Text(strings.enablePushBtn)
         }
       }
     }
@@ -273,13 +325,13 @@ fun TrainerActivityScreen(
       item {
         Surface(
           shape = RoundedCornerShape(18.dp),
-          color = MaterialTheme.colorScheme.surfaceContainer,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          color = Color(0xFF14161D),
+          border = BorderStroke(0.8.dp, Color(0xFF262934)),
           modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
         ) {
           Text(
-            text = "Здесь будут храниться уведомления о 24-часовых эволюциях, редких поимках и открытых шапках.",
-            style = MaterialTheme.typography.bodyMedium,
+            text = strings.notificationsEmpty,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(16.dp),
           )
@@ -289,8 +341,8 @@ fun TrainerActivityScreen(
       items(state.notifications.take(15), key = { it.id }) { note ->
         Surface(
           shape = RoundedCornerShape(18.dp),
-          color = MaterialTheme.colorScheme.surfaceContainerHigh,
-          border = BorderStroke(1.dp, if (!note.isRead) NothingRed else MaterialTheme.colorScheme.outline),
+          color = Color(0xFF14161D),
+          border = BorderStroke(0.9.dp, if (!note.isRead) NothingRed else Color(0xFF262934)),
           modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
         ) {
           Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -302,9 +354,9 @@ fun TrainerActivityScreen(
                   Box(modifier = Modifier.size(7.dp).background(NothingRed, CircleShape))
                   Spacer(modifier = Modifier.width(6.dp))
                 }
-                Text(note.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(note.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
               }
-              Text(note.message, style = MaterialTheme.typography.bodySmall)
+              Text(note.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               Spacer(modifier = Modifier.height(4.dp))
               Text(
                 text = formatter.format(Date(note.timestampMillis)),
@@ -313,8 +365,8 @@ fun TrainerActivityScreen(
               )
             }
             if (state.caughtEntries.containsKey(note.dexNumber) && state.screensaverDexNumber != note.dexNumber) {
-              OutlinedButton(onClick = { onSetScreensaver(note.dexNumber) }) {
-                Text("На сейвер")
+              OutlinedButton(onClick = { onSetScreensaver(note.dexNumber) }, shape = RoundedCornerShape(10.dp)) {
+                Text(strings.toSaverBtn)
               }
             }
           }
@@ -322,40 +374,41 @@ fun TrainerActivityScreen(
       }
     }
 
-    // 5. Creator Section: Antony Soho (@antony.soho)
+    // 6. Creator Section: Antony Soho (@antony.soho)
     item {
       Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF14161D),
+        border = BorderStroke(0.8.dp, Color(0xFF262934)),
         modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp).testTag("creator_card"),
       ) {
-        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-              modifier = Modifier.size(40.dp).background(NothingRed, CircleShape),
+              modifier = Modifier.size(38.dp).background(NothingRed, CircleShape),
               contentAlignment = Alignment.Center,
             ) {
-              Icon(Icons.Rounded.Person, contentDescription = null, tint = NothingChalk)
+              Icon(Icons.Rounded.Person, contentDescription = null, tint = NothingChalk, modifier = Modifier.size(20.dp))
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-              Text("О создателе", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              Text("Antony Soho", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+              Text(strings.creatorLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text("Antony Soho", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
           }
           Text(
-            text = "Soho pokemon — коллекционный интерактивный виджет-скрисейвер с живыми эмоциями, редким спавном и кастомизацией.",
+            text = strings.creatorDesc,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           OutlinedButton(
             onClick = onOpenInstagram,
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth().testTag("creator_instagram_btn"),
           ) {
             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp), tint = NothingRed)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Instagram · @antony.soho", fontWeight = FontWeight.Bold)
+            Text("Instagram · @antony.soho", fontWeight = FontWeight.SemiBold)
           }
         }
       }
@@ -382,16 +435,17 @@ private fun SpecialVariantPickerDialog(
   onDismiss: () -> Unit,
   onConfirm: (dexNumber: Int, aura: PokemonAura) -> Unit,
 ) {
+  val strings = LocalAppStrings.current
   val caughtDexList = remember(state.caughtEntries) { state.caughtEntries.keys.sorted() }
   var selectedDex by remember { mutableIntStateOf(state.screensaverDexNumber) }
   var selectedAura by remember { mutableStateOf(unlockedAuras.first()) }
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Особая версия покемона", fontWeight = FontWeight.Bold) },
+    title = { Text(strings.specialPickerTitle, fontWeight = FontWeight.Bold) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("1. Выберите покемона из вашей коллекции:", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text(strings.specialPickerStep1, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         Row(
           modifier = Modifier.horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -407,13 +461,13 @@ private fun SpecialVariantPickerDialog(
             ) {
               Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 PokemonSpriteThumb(dex, 42)
-                Text(p.nameRu, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(p.displayName(strings.lang), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
               }
             }
           }
         }
 
-        Text("2. Выберите особую ауру:", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text(strings.specialPickerStep2, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         Row(
           modifier = Modifier.horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -425,7 +479,7 @@ private fun SpecialVariantPickerDialog(
               leadingIcon = {
                 Box(modifier = Modifier.size(10.dp).background(Color(aura.primaryHex), CircleShape))
               },
-              label = { Text(aura.label) },
+              label = { Text(aura.localizedLabel(strings.lang)) },
               colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(aura.primaryHex), selectedLabelColor = Color(0xFF0E0F11)),
             )
           }
@@ -437,12 +491,12 @@ private fun SpecialVariantPickerDialog(
         onClick = { onConfirm(selectedDex, selectedAura) },
         colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
       ) {
-        Text("Применить ауру")
+        Text(strings.applyAuraBtn)
       }
     },
     dismissButton = {
       TextButton(onClick = onDismiss) {
-        Text("Отмена")
+        Text(strings.cancelBtn)
       }
     },
   )

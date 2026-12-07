@@ -3,106 +3,151 @@ package com.example.data.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class PokemonType(val label: String, val colorHex: Long) {
-  GRASS("Трава", 0xFF78C850L),
-  FIRE("Огонь", 0xFFF08030L),
-  WATER("Вода", 0xFF6890F0L),
-  ELECTRIC("Электро", 0xFFF8D030L),
-  NORMAL("Нормал", 0xFFA8A878L),
-  POISON("Яд", 0xFFA040A0L),
-  FLYING("Полёт", 0xFFA890F0L),
-  BUG("Насек.", 0xFFA8B820L),
-  GROUND("Земля", 0xFFE0C068L),
-  ROCK("Камень", 0xFFB8A038L),
-  FIGHTING("Боевой", 0xFFC03028L),
-  PSYCHIC("Пси", 0xFFF85888L),
-  GHOST("Призрак", 0xFF705898L),
-  ICE("Лёд", 0xFF98D8D8L),
-  DRAGON("Дракон", 0xFF7038F8L),
-  FAIRY("Фея", 0xFFEE99ACL),
+enum class AppLanguage(val code: String, val nativeName: String) {
+  RU("ru", "Русский"),
+  EN("en", "English"),
 }
 
 @Serializable
-enum class CreatureRarity(val label: String, val colorHex: Long, val xpReward: Int, val minRecommendedHours: Float) {
-  COMMON("Обычный", 0xFF9A9CA2L, 25, 0f),
-  UNCOMMON("Необычный", 0xFF4ADE80L, 45, 0.5f),
-  RARE("Редкий", 0xFF38BDF8L, 90, 1.0f),
-  EPIC("Эпический", 0xFFC084FCL, 150, 2.0f),
-  LEGENDARY("Легендарный", 0xFFFBBF24L, 260, 3.0f),
+enum class PokemonType(val label: String, val labelEn: String, val colorHex: Long) {
+  GRASS("Трава", "Grass", 0xFF78C850L),
+  FIRE("Огонь", "Fire", 0xFFF08030L),
+  WATER("Вода", "Water", 0xFF6890F0L),
+  ELECTRIC("Электро", "Electric", 0xFFF8D030L),
+  NORMAL("Нормал", "Normal", 0xFFA8A878L),
+  POISON("Яд", "Poison", 0xFFA040A0L),
+  FLYING("Полёт", "Flying", 0xFFA890F0L),
+  BUG("Насек.", "Bug", 0xFFA8B820L),
+  GROUND("Земля", "Ground", 0xFFE0C068L),
+  ROCK("Камень", "Rock", 0xFFB8A038L),
+  FIGHTING("Боевой", "Fighting", 0xFFC03028L),
+  PSYCHIC("Пси", "Psychic", 0xFFF85888L),
+  GHOST("Призрак", "Ghost", 0xFF705898L),
+  ICE("Лёд", "Ice", 0xFF98D8D8L),
+  DRAGON("Дракон", "Dragon", 0xFF7038F8L),
+  FAIRY("Фея", "Fairy", 0xFFEE99ACL);
+
+  fun localizedLabel(lang: AppLanguage): String = if (lang == AppLanguage.RU) label else labelEn
+}
+
+@Serializable
+enum class CreatureRarity(
+  val label: String,
+  val labelEn: String,
+  val colorHex: Long,
+  val xpReward: Int,
+  val minRecommendedHours: Float,
+) {
+  COMMON("Обычный", "Common", 0xFF9A9CA2L, 25, 0f),
+  UNCOMMON("Необычный", "Uncommon", 0xFF4ADE80L, 45, 0.5f),
+  RARE("Редкий", "Rare", 0xFF38BDF8L, 90, 1.0f),
+  EPIC("Эпический", "Epic", 0xFFC084FCL, 150, 2.0f),
+  LEGENDARY("Легендарный", "Legendary", 0xFFFBBF24L, 260, 3.0f);
+
+  fun localizedLabel(lang: AppLanguage): String = if (lang == AppLanguage.RU) label else labelEn
 }
 
 /**
- * High-contrast backgrounds tuned so small circular widgets clearly separate the Pokémon sprite.
+ * High-contrast backgrounds tuned so small circular widgets clearly separate the pixel companion.
  */
 @Serializable
 enum class HabitatTheme(
   val label: String,
+  val labelEn: String,
   val bgTopHex: Long,
   val bgBottomHex: Long,
   val centerGlowHex: Long,
   val isLight: Boolean = false,
 ) {
-  NOTHING_MATRIX("Матовый Сохо", 0xFF16171CL, 0xFF0A0B0EL, 0xFF282B34L, false),
-  WARM_CREAM("Тёплый пергамент", 0xFFF4F0E6L, 0xFFE3DDD0L, 0xFFFFFFFFL, true),
-  CYBER_NOIR("Ночной неон", 0xFF0E1424L, 0xFF070A14L, 0xFF1E2D4AL, false),
-  POKEBALL_STUDIO("Студия Покебол", 0xFF251216L, 0xFF101116L, 0xFF3A1D24L, false),
-  SAGE_MINIMAL("Шалфей Дзен", 0xFF1B2B24L, 0xFF0E1814L, 0xFF2B463AL, false),
-  SAND_DUNE("Песчаный дзен", 0xFFEDE3CEL, 0xFFD9CBB0L, 0xFFF9F4E8L, true),
-  ROYAL_PLUM("Вечерний индиго", 0xFF21172FL, 0xFF100B18L, 0xFF36254EL, false),
+  NOTHING_MATRIX("Матовый Сохо", "Matte Soho", 0xFF16171CL, 0xFF0A0B0EL, 0xFF282B34L, false),
+  WARM_CREAM("Пергамент", "Parchment", 0xFFF4F0E6L, 0xFFE3DDD0L, 0xFFFFFFFFL, true),
+  CYBER_NOIR("Ночной неон", "Night Neon", 0xFF0E1424L, 0xFF070A14L, 0xFF1E2D4AL, false),
+  POKEBALL_STUDIO("Капсула Сохо", "Capsule Red", 0xFF251216L, 0xFF101116L, 0xFF3A1D24L, false),
+  SAGE_MINIMAL("Шалфей Дзен", "Sage Zen", 0xFF1B2B24L, 0xFF0E1814L, 0xFF2B463AL, false),
+  SAND_DUNE("Песок Дзен", "Sand Zen", 0xFFEDE3CEL, 0xFFD9CBB0L, 0xFFF9F4E8L, true),
+  ROYAL_PLUM("Вечерний неон", "Royal Plum", 0xFF21172FL, 0xFF100B18L, 0xFF36254EL, false);
+
+  fun localizedLabel(lang: AppLanguage): String = if (lang == AppLanguage.RU) label else labelEn
 }
 
 @Serializable
-enum class PokemonHat(val label: String, val description: String) {
-  NONE("Без шапки", "Естественный вид покемона"),
-  TRAINER_CAP("Кепка тренера", "Классическая красно-белая кепка Канто"),
-  CLOWN_HAT("Клоунский колпак", "Пёстрый колпак с помпоном"),
-  HEADPHONES("Наушники Soho", "Студийные наушники с красной точкой"),
-  SANTA_HAT("Новогодний колпак", "Зимний красный колпак с опушкой"),
-  HARD_HAT("Строительная каска", "Ярко-жёлтая защитная каска"),
-  BEANIE("Тёплая бини", "Уютная вязаная шапка для прохлады"),
-  WIZARD_HAT("Шляпа мага ★", "Звёздная шляпа ночного охотника"),
-  CROWN("Корона Лиги", "Золотая корона с рубином"),
+enum class PokemonHat(
+  val label: String,
+  val labelEn: String,
+  val shortRu: String,
+  val shortEn: String,
+  val description: String,
+  val descriptionEn: String,
+) {
+  NONE("Без шапки", "No Hat", "Снять", "None", "Естественный вид компаньона", "Natural look"),
+  TRAINER_CAP("Кепка тренера", "Trainer Cap", "Кепка", "Cap", "Классическая красно-белая кепка", "Classic red & white trainer cap"),
+  CLOWN_HAT("Клоунский колпак", "Jester Hat", "Колпак", "Jester", "Пёстрый колпак с помпонами", "Colorful pixel jester cap"),
+  HEADPHONES("Наушники Soho", "Soho Phones", "Наушники", "Phones", "Студийные наушники с красной точкой", "Studio headphones with red accent"),
+  SANTA_HAT("Зимний колпак", "Festive Cap", "Зима", "Winter", "Тёплый красный колпак с опушкой", "Warm festive red cap"),
+  HARD_HAT("Строительная каска", "Hard Hat", "Каска", "Helmet", "Ярко-жёлтая защитная каска", "Bright yellow safety helmet"),
+  BEANIE("Тёплая бини", "Knit Beanie", "Бини", "Beanie", "Уютная вязаная шапка для прохлады", "Cozy knit pixel beanie"),
+  WIZARD_HAT("Шляпа мага ★", "Wizard Hat ★", "Мага", "Wizard", "Звёздная шляпа ночного охотника", "Starry midnight wizard hat"),
+  CROWN("Корона Лиги", "Trainer Crown", "Корона", "Crown", "Золотая корона чемпиона 99 уровня", "Golden Lv.99 champion crown");
+
+  fun localizedLabel(lang: AppLanguage): String = if (lang == AppLanguage.RU) label else labelEn
+  fun localizedShort(lang: AppLanguage): String = if (lang == AppLanguage.RU) shortRu else shortEn
+  fun localizedDesc(lang: AppLanguage): String = if (lang == AppLanguage.RU) description else descriptionEn
 }
 
 @Serializable
-enum class PokemonAura(val label: String, val description: String, val primaryHex: Long, val secondaryHex: Long) {
-  NONE("Обычная", "Стандартное отображение без ауры", 0x00000000L, 0x00000000L),
-  CHAMPION_GOLD("Золотая аура", "Сияющее золотое кольцо Чемпиона и звёздочки", 0xFFFBBF24L, 0xFFFEF08AL),
-  SOHO_CRIMSON("Аура Сохо Crimson", "Пульсирующий красный контур в стиле Nothing", 0xFFD71921L, 0xFFFF6B73L),
-  SHINY_PRISM("Призма Сияние", "Переливающиеся бирюзово-розовые искры", 0xFF22D3EEL, 0xFFF472B6L),
-  INDIGO_PLASMA("Плазменный разряд", "Энергетическая фиолетовая аура эволюции", 0xFFA855F7L, 0xFF38BDF8L),
+enum class PokemonAura(
+  val label: String,
+  val labelEn: String,
+  val description: String,
+  val descriptionEn: String,
+  val primaryHex: Long,
+  val secondaryHex: Long,
+) {
+  NONE("Обычная", "Standard", "Стандартное отображение без ауры", "Standard look without aura", 0x00000000L, 0x00000000L),
+  CHAMPION_GOLD("Золотая аура", "Champion Gold", "Сияющее золотое кольцо Чемпиона и звёздочки", "Radiant gold champion ring and stars", 0xFFFBBF24L, 0xFFFEF08AL),
+  SOHO_CRIMSON("Аура Сохо Crimson", "Soho Crimson", "Пульсирующий красный контур в стиле Nothing", "Pulsing crimson studio aura", 0xFFD71921L, 0xFFFF6B73L),
+  SHINY_PRISM("Призма Сияние", "Prism Spark", "Переливающиеся бирюзово-розовые искры", "Shimmering cyan-pink pixel sparks", 0xFF22D3EEL, 0xFFF472B6L),
+  INDIGO_PLASMA("Плазменный разряд", "Plasma Surge", "Энергетическая фиолетовая аура эволюции", "Energetic violet evolution surge", 0xFFA855F7L, 0xFF38BDF8L);
+
+  fun localizedLabel(lang: AppLanguage): String = if (lang == AppLanguage.RU) label else labelEn
 }
 
-enum class ScreensaverMood(val label: String) {
-  IDLE("Спокоен"),
-  WALK("Гуляет"),
-  BOUNCE("Прыгает"),
-  SPIN("Кружится"),
-  LOOK("Осматривается"),
-  DANCE("Танцует ♪"),
-  SLEEP("Спит Zzz"),
-  LOVE("Счастлив ♥"),
-  CRY("Разряжается"),
-  CHARGE("Заряжается ⚡"),
-  SHIVER("Мёрзнет ❄"),
-  TAP_REACT("Рад касанию!"),
+enum class ScreensaverMood(val label: String, val labelEn: String) {
+  IDLE("Спокоен", "Calm"),
+  WALK("Гуляет", "Strolling"),
+  BOUNCE("Прыгает", "Bouncing"),
+  SPIN("Кружится", "Spinning"),
+  LOOK("Осматривается", "Looking"),
+  DANCE("Танцует ♪", "Dancing ♪"),
+  SLEEP("Спит Zzz", "Sleeping Zzz"),
+  LOVE("Счастлив ♥", "Happy ♥"),
+  CRY("Разряжается", "Low Battery"),
+  CHARGE("Заряжается ⚡", "Charging ⚡"),
+  SHIVER("Мёрзнет ❄", "Chilly ❄"),
+  TAP_REACT("Рад касанию!", "Happy Tap!");
+
+  fun localizedLabel(lang: AppLanguage): String = if (lang == AppLanguage.RU) label else labelEn
 }
 
 @Serializable
-enum class WeatherCondition(val label: String, val badge: String) {
-  CLEAR("Ясно", "☀"),
-  CLOUDY("Облачно", "☁"),
-  RAIN("Дождь", "☂"),
-  STORM("Гроза", "⚡"),
-  SNOW("Снег", "❄"),
-  FOG("Туман", "≡"),
+enum class WeatherCondition(val label: String, val labelEn: String, val badge: String) {
+  CLEAR("Ясно", "Clear", "☀"),
+  CLOUDY("Облачно", "Cloudy", "☁"),
+  RAIN("Дождь", "Rain", "☂"),
+  STORM("Гроза", "Storm", "⚡"),
+  SNOW("Снег", "Snow", "❄"),
+  FOG("Туман", "Fog", "≡");
+
+  fun localizedLabel(lang: AppLanguage): String = if (lang == AppLanguage.RU) label else labelEn
 }
 
-enum class DayTimePhase(val label: String) {
-  NIGHT("Ночь · 23:00–07:00"),
-  MORNING("Утро · 07:00–11:00"),
-  DAY("День · 11:00–18:00"),
-  EVENING("Вечер · 18:00–23:00"),
+enum class DayTimePhase(val label: String, val labelEn: String) {
+  NIGHT("Ночь · 23:00–07:00", "Night · 23:00–07:00"),
+  MORNING("Утро · 07:00–11:00", "Morning · 07:00–11:00"),
+  DAY("День · 11:00–18:00", "Day · 11:00–18:00"),
+  EVENING("Вечер · 18:00–23:00", "Evening · 18:00–23:00");
+
+  fun localizedLabel(lang: AppLanguage): String = if (lang == AppLanguage.RU) label else labelEn
 }
 
 @Serializable
@@ -149,6 +194,8 @@ data class Gen1Pokemon(
 ) {
   val canCatchWild: Boolean
     get() = evolutionStage == 1
+
+  fun displayName(lang: AppLanguage): String = if (lang == AppLanguage.RU) nameRu else nameEn
 }
 
 @Serializable
@@ -157,6 +204,11 @@ data class CaughtPokemonEntry(
   val caughtCount: Int = 1,
   val firstCaughtAtMillis: Long = System.currentTimeMillis(),
   val specialAura: PokemonAura = PokemonAura.NONE,
+  val level: Int = 1,
+  val xp: Int = 0,
+  val screensaverActiveMs: Long = 0L,
+  val tapCount: Int = 0,
+  val reachedMaxLevelAtMillis: Long = 0L,
 )
 
 @Serializable
@@ -183,20 +235,30 @@ data class TrainerNotification(
 data class AchievementDefinition(
   val id: String,
   val title: String,
+  val titleEn: String,
   val description: String,
+  val descriptionEn: String,
   val rewardSummary: String,
+  val rewardSummaryEn: String,
   val rewardHat: PokemonHat? = null,
   val rewardAura: PokemonAura? = null,
   val grantsSpecialVariantToken: Boolean = false,
   val target: Int,
-)
+) {
+  fun localizedTitle(lang: AppLanguage): String = if (lang == AppLanguage.RU) title else titleEn
+  fun localizedDesc(lang: AppLanguage): String = if (lang == AppLanguage.RU) description else descriptionEn
+  fun localizedReward(lang: AppLanguage): String = if (lang == AppLanguage.RU) rewardSummary else rewardSummaryEn
+}
 
 @Serializable
 data class PokeGameState(
+  val language: AppLanguage = AppLanguage.RU,
+  val hasSelectedLanguage: Boolean = false,
   val trainerLevel: Int = 1,
   val trainerXp: Int = 0,
   val totalCaught: Int = 1,
-  val screensaverDexNumber: Int = 1, // #001 Bulbasaur as starter!
+  val screensaverDexNumber: Int = 1, // #001 starter companion
+  val lastScreensaverXpSyncAtMillis: Long = 0L,
   val wildSpawnDexNumber: Int? = null,
   val wildSpawnedAtMillis: Long = 0L,
   val nextSpawnAtMillis: Long = 0L,
@@ -225,6 +287,6 @@ data class PokeGameState(
 data class PokeBackupEnvelope(
   val formatVersion: Int = 2,
   val exportedAtMillis: Long = System.currentTimeMillis(),
-  val appName: String = "Soho pokemon",
+  val appName: String = "Soho trainer",
   val state: PokeGameState,
 )

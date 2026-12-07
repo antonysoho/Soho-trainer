@@ -12,6 +12,14 @@ data class RarityOdds(
   val legendaryPct: Int,
 )
 
+data class PokemonLevelProgress(
+  val level: Int,
+  val xpInLevel: Int,
+  val xpToNextLevel: Int,
+  val totalXp: Long,
+  val isMaxLevel: Boolean,
+)
+
 object PokeGameCatalog {
 
   // Fair random wild spawn window: between 45 minutes and 150 minutes
@@ -21,6 +29,11 @@ object PokeGameCatalog {
 
   // 24 real hours required for evolution
   const val EVOLUTION_DURATION_MS = 24L * 60L * 60L * 1000L
+
+  // Pokémon Leveling (Lv.1 -> Lv.99 takes ~7 days on screensaver, accelerated by taps)
+  const val MAX_POKEMON_LEVEL = 99
+  const val POKEMON_XP_MS_PER_POINT = 6_000L // 10 XP per minute -> ~99,274 XP ≈ 6.89 days passive
+  const val POKEMON_XP_PER_TAP = 20 // +20 XP per tap on companion
 
   private fun p(
     dex: Int,
@@ -277,41 +290,56 @@ object PokeGameCatalog {
     listOf(
       AchievementDefinition(
         id = "ach_first_catch",
-        title = "Первый дикий покемон",
-        description = "Поймайте 1 дикого покемона на круглом виджете",
+        title = "Первое дикое существо",
+        titleEn = "First Wild Encounter",
+        description = "Поймайте 1 дикое существо на круглом виджете",
+        descriptionEn = "Catch 1 wild creature from the circular widget",
         rewardSummary = "Шапка: Кепка тренера · +50 XP",
+        rewardSummaryEn = "Hat: Trainer Cap · +50 XP",
         rewardHat = PokemonHat.TRAINER_CAP,
         target = 1,
       ),
       AchievementDefinition(
         id = "ach_widget_tap",
         title = "Живой контакт",
+        titleEn = "Playful Bond",
         description = "Нажмите на круглый виджет 5 раз для реакции напарника",
+        descriptionEn = "Tap the circular widget 5 times to cheer up your partner",
         rewardSummary = "Шапка: Клоунский колпак · +45 XP",
+        rewardSummaryEn = "Hat: Jester Hat · +45 XP",
         rewardHat = PokemonHat.CLOWN_HAT,
         target = 5,
       ),
       AchievementDefinition(
         id = "ach_music_dance",
         title = "Меломан Сохо",
-        description = "Включите музыку на телефоне и посмотрите танец покемона с нотами",
+        titleEn = "Soho Beat Lover",
+        description = "Включите музыку на телефоне и посмотрите танец компаньона с нотами",
+        descriptionEn = "Play music on your phone and watch your partner dance to the beat",
         rewardSummary = "Шапка: Наушники Soho · +55 XP",
+        rewardSummaryEn = "Hat: Soho Phones · +55 XP",
         rewardHat = PokemonHat.HEADPHONES,
         target = 1,
       ),
       AchievementDefinition(
         id = "ach_weather_cozy",
-        title = "Синоптик Канто",
-        description = "Ощутите перемену погоды или ночного режима вместе с покемоном",
+        title = "Хранитель погоды",
+        titleEn = "Weather Watcher",
+        description = "Ощутите перемену погоды или ночного режима вместе с компаньоном",
+        descriptionEn = "Experience live weather or night sleep mode with your partner",
         rewardSummary = "Шапка: Тёплая бини · +45 XP",
+        rewardSummaryEn = "Hat: Knit Beanie · +45 XP",
         rewardHat = PokemonHat.BEANIE,
         target = 1,
       ),
       AchievementDefinition(
         id = "ach_kanto_10_base",
-        title = "10 базовых из Канто",
-        description = "Откройте 10 базовых (1-й стадии) покемонов из начала пути",
-        rewardSummary = "Особая версия покемона на выбор + Золотая и Crimson ауры!",
+        title = "10 базовых форм",
+        titleEn = "10 Base Forms",
+        description = "Откройте 10 базовых (1-й стадии) существ из начала пути",
+        descriptionEn = "Unlock 10 Stage-1 base creatures in your collection",
+        rewardSummary = "Особая версия существа на выбор + Золотая и Crimson ауры!",
+        rewardSummaryEn = "Special Variant Token + Gold & Crimson Auras!",
         rewardAura = PokemonAura.CHAMPION_GOLD,
         grantsSpecialVariantToken = true,
         target = 10,
@@ -319,8 +347,11 @@ object PokeGameCatalog {
       AchievementDefinition(
         id = "ach_first_evo",
         title = "Алхимия 24 часов",
+        titleEn = "24-Hour Alchemy",
         description = "Завершите первую 24-часовую эволюцию",
+        descriptionEn = "Complete your first 24-hour real-time evolution",
         rewardSummary = "Шапка: Каска + Аура Плазменный разряд",
+        rewardSummaryEn = "Hat: Hard Hat + Plasma Surge Aura",
         rewardHat = PokemonHat.HARD_HAT,
         rewardAura = PokemonAura.INDIGO_PLASMA,
         target = 1,
@@ -328,25 +359,33 @@ object PokeGameCatalog {
       AchievementDefinition(
         id = "ach_screen_off_1h",
         title = "Цифровой детокс",
-        description = "Не включайте экран 60+ минут подряд, приманив редкого покемона",
+        titleEn = "Digital Detox",
+        description = "Не включайте экран 60+ минут подряд, приманив редкое существо",
+        descriptionEn = "Leave your screen off for 60+ minutes straight to attract a rare tier",
         rewardSummary = "Шапка: Шляпа мага ★ · +120 XP",
+        rewardSummaryEn = "Hat: Wizard Hat ★ · +120 XP",
         rewardHat = PokemonHat.WIZARD_HAT,
         target = 60,
       ),
       AchievementDefinition(
         id = "ach_collect_20",
-        title = "Опытный коллекционер",
-        description = "Соберите 20 уникальных покемонов в Покедексе",
-        rewardSummary = "Шапка: Новогодний колпак · +180 XP",
+        title = "Опытный исследователь",
+        titleEn = "Seasoned Explorer",
+        description = "Соберите 20 уникальных существ в Бестиарии",
+        descriptionEn = "Collect 20 unique creatures in the Bestiary",
+        rewardSummary = "Шапка: Зимний колпак · +180 XP",
+        rewardSummaryEn = "Hat: Festive Cap · +180 XP",
         rewardHat = PokemonHat.SANTA_HAT,
         target = 20,
       ),
       AchievementDefinition(
         id = "ach_collect_35",
-        title = "Мастер Лиги Индиго",
-        description = "Соберите 35 уникальных покемонов (включая эволюции)",
-        rewardSummary = "Шапка: Корона Лиги + Призма Аура + Особая версия!",
-        rewardHat = PokemonHat.CROWN,
+        title = "Мастер Бестиария",
+        titleEn = "Bestiary Master",
+        description = "Соберите 35 уникальных существ (включая эволюции)",
+        descriptionEn = "Collect 35 unique creatures (including evolutions)",
+        rewardSummary = "Аура: Призма Сияние + Особая версия! · +250 XP",
+        rewardSummaryEn = "Aura: Prism Spark + Special Variant! · +250 XP",
         rewardAura = PokemonAura.SHINY_PRISM,
         grantsSpecialVariantToken = true,
         target = 35,
@@ -354,10 +393,26 @@ object PokeGameCatalog {
       AchievementDefinition(
         id = "ach_rare_hunt",
         title = "Охотник на легенд",
-        description = "Поймайте Эпического или Легендарного покемона",
+        titleEn = "Legend Seeker",
+        description = "Поймайте Эпическое или Легендарное существо",
+        descriptionEn = "Catch an Epic or Legendary creature",
         rewardSummary = "Токен Особой Версии + 250 XP",
+        rewardSummaryEn = "Special Variant Token + 250 XP",
         grantsSpecialVariantToken = true,
         target = 1,
+      ),
+      AchievementDefinition(
+        id = "ach_max_level_99",
+        title = "Легенда 99 уровня",
+        titleEn = "Level 99 Legend",
+        description = "Прокачайте компаньона до 99 уровня (время на скринсейвере и тапы)",
+        descriptionEn = "Level any partner up to Lv.99 (screensaver time + widget taps)",
+        rewardSummary = "Шапка: Корона Лиги + Особая версия Lv.99!",
+        rewardSummaryEn = "Hat: Trainer Crown + Lv.99 Special Variant!",
+        rewardHat = PokemonHat.CROWN,
+        rewardAura = PokemonAura.CHAMPION_GOLD,
+        grantsSpecialVariantToken = false,
+        target = MAX_POKEMON_LEVEL,
       ),
     )
 
@@ -410,6 +465,7 @@ object PokeGameCatalog {
     val evolvedCount = caughtList.count { it.evolutionStage >= 2 }
     val epicOrLegendCount = caughtList.count { it.rarity == CreatureRarity.EPIC || it.rarity == CreatureRarity.LEGENDARY }
     val longestMinutes = state.longestScreenOffMs / 60_000L
+    val highestPokemonLevel = state.caughtEntries.values.maxOfOrNull { it.level } ?: 1
 
     return when (ach.id) {
       "ach_first_catch" -> (state.totalCaught - 1).coerceAtLeast(0).coerceAtMost(ach.target)
@@ -422,8 +478,118 @@ object PokeGameCatalog {
       "ach_collect_20" -> state.caughtEntries.size.coerceAtMost(ach.target)
       "ach_collect_35" -> state.caughtEntries.size.coerceAtMost(ach.target)
       "ach_rare_hunt" -> epicOrLegendCount.coerceAtMost(ach.target)
+      "ach_max_level_99" -> highestPokemonLevel.coerceAtMost(ach.target)
       else -> 0
     }
+  }
+
+  fun xpForNextPokemonLevel(level: Int): Int =
+    if (level >= MAX_POKEMON_LEVEL) 0 else 140 + (level - 1) * 18
+
+  fun computePokemonProgress(screensaverActiveMs: Long, tapCount: Int): PokemonLevelProgress {
+    val safeMs = screensaverActiveMs.coerceAtLeast(0L)
+    val safeTaps = tapCount.coerceAtLeast(0)
+    val totalXp = (safeMs / POKEMON_XP_MS_PER_POINT) + (safeTaps.toLong() * POKEMON_XP_PER_TAP)
+
+    var level = 1
+    var remaining = totalXp
+    while (level < MAX_POKEMON_LEVEL) {
+      val needed = xpForNextPokemonLevel(level).toLong()
+      if (remaining < needed) break
+      remaining -= needed
+      level += 1
+    }
+    val nextNeed = xpForNextPokemonLevel(level)
+    return PokemonLevelProgress(
+      level = level,
+      xpInLevel = if (level >= MAX_POKEMON_LEVEL) 0 else remaining.toInt(),
+      xpToNextLevel = nextNeed,
+      totalXp = totalXp,
+      isMaxLevel = level >= MAX_POKEMON_LEVEL,
+    )
+  }
+
+  /**
+   * Credits real elapsed time spent on the active screensaver Pokémon (slow ~7 days to Lv.99),
+   * and grants Crown Hat + Special Version of that Pokémon when reaching Lv.99!
+   */
+  fun syncScreensaverProgress(
+    state: PokeGameState,
+    nowMillis: Long = System.currentTimeMillis(),
+    extraTapsOnActive: Int = 0,
+  ): PokeGameState {
+    val lastSync = state.lastScreensaverXpSyncAtMillis
+    val deltaMs =
+      if (lastSync <= 0L) 0L
+      else (nowMillis - lastSync).coerceAtLeast(0L)
+
+    val dex = state.screensaverDexNumber
+    val currentEntry = state.caughtEntries[dex]
+      ?: return state.copy(lastScreensaverXpSyncAtMillis = nowMillis)
+
+    if (deltaMs == 0L && extraTapsOnActive == 0 && lastSync > 0L) {
+      return state
+    }
+
+    val newActiveMs = currentEntry.screensaverActiveMs + deltaMs
+    val newTapCount = currentEntry.tapCount + extraTapsOnActive.coerceAtLeast(0)
+    val progress = computePokemonProgress(newActiveMs, newTapCount)
+    val justReachedMax = currentEntry.level < MAX_POKEMON_LEVEL && progress.level >= MAX_POKEMON_LEVEL
+
+    val updatedAura =
+      if (justReachedMax && currentEntry.specialAura == PokemonAura.NONE) {
+        PokemonAura.CHAMPION_GOLD
+      } else {
+        currentEntry.specialAura
+      }
+
+    val updatedEntry =
+      currentEntry.copy(
+        level = progress.level,
+        xp = progress.xpInLevel,
+        screensaverActiveMs = newActiveMs,
+        tapCount = newTapCount,
+        specialAura = updatedAura,
+        reachedMaxLevelAtMillis =
+          if (progress.isMaxLevel && currentEntry.reachedMaxLevelAtMillis == 0L) nowMillis
+          else currentEntry.reachedMaxLevelAtMillis,
+      )
+
+    var nextState =
+      state.copy(
+        lastScreensaverXpSyncAtMillis = nowMillis,
+        caughtEntries = state.caughtEntries + (dex to updatedEntry),
+      )
+
+    if (justReachedMax) {
+      val lang = state.language
+      val poke = findByDex(dex)
+      val name = poke.displayName(lang)
+      val note =
+        TrainerNotification(
+          id = "lvl99_${dex}_$nowMillis",
+          title = if (lang == AppLanguage.RU) "$name достиг 99 уровня!" else "$name reached Lv. 99!",
+          message =
+            if (lang == AppLanguage.RU) {
+              "Максимальный уровень открыт! $name получил особую версию и шапку «Корона Лиги»."
+            } else {
+              "Max level unlocked! $name gained a Special Variant & Trainer Crown."
+            },
+          dexNumber = dex,
+          timestampMillis = nowMillis,
+          isRead = false,
+          kind = "ACHIEVEMENT",
+        )
+      nextState =
+        nextState.copy(
+          unlockedHats = nextState.unlockedHats + PokemonHat.CROWN,
+          unlockedAuras = nextState.unlockedAuras + PokemonAura.CHAMPION_GOLD,
+          notifications = (listOf(note) + nextState.notifications).take(50),
+        )
+      nextState = evaluateAchievements(nextState, nowMillis)
+    }
+
+    return nextState
   }
 
   fun evaluateAchievements(state: PokeGameState, nowMillis: Long = System.currentTimeMillis()): PokeGameState {
@@ -434,6 +600,7 @@ object PokeGameCatalog {
       }
     if (newlyUnlocked.isEmpty()) return cur
 
+    val lang = cur.language
     val newUnlockedIds = cur.unlockedAchievementIds.toMutableSet()
     val newHats = cur.unlockedHats.toMutableSet()
     val newAuras = cur.unlockedAuras.toMutableSet()
@@ -452,12 +619,14 @@ object PokeGameCatalog {
         newTokens += 1
       }
       xpEarned += 60
+      val titlePrefix = if (lang == AppLanguage.RU) "Достижение:" else "Achievement:"
+      val rewardPrefix = if (lang == AppLanguage.RU) "Награда:" else "Reward:"
       newNotifications.add(
         0,
         TrainerNotification(
           id = "ach_${ach.id}_$nowMillis",
-          title = "Достижение: ${ach.title}",
-          message = "Награда: ${ach.rewardSummary}",
+          title = "$titlePrefix ${ach.localizedTitle(lang)}",
+          message = "$rewardPrefix ${ach.localizedReward(lang)}",
           dexNumber = cur.screensaverDexNumber,
           timestampMillis = nowMillis,
           isRead = false,
@@ -487,8 +656,7 @@ object PokeGameCatalog {
   }
 
   /**
-   * Picks a wild Stage-1 Pokémon weighted by how long the screen stayed turned off.
-   * Optional cachedDexPool restricts spawns to pre-cached sprites so placeholders never appear.
+   * Picks a wild Stage-1 companion weighted by how long the screen stayed turned off.
    */
   fun spawnWildPokemon(
     state: PokeGameState,
@@ -527,14 +695,15 @@ object PokeGameCatalog {
   }
 
   /**
-   * Reconciles 24h evolutions, schedules/triggers Stage-1 wild spawns, and updates achievements.
+   * Reconciles screensaver Lv.1-99 XP, 24h evolutions, schedules/triggers Stage-1 wild spawns, and updates achievements.
    */
   fun maybeAutoSpawn(
     state: PokeGameState,
     nowMillis: Long = System.currentTimeMillis(),
     cachedDexPool: Set<Int>? = null,
   ): PokeGameState {
-    var cur = state
+    var cur = syncScreensaverProgress(state, nowMillis)
+    val lang = cur.language
 
     // 1. Complete any 24h real-time evolutions that finished
     val finished = cur.activeEvolutions.filter { nowMillis >= it.completesAtMillis }
@@ -566,12 +735,18 @@ object PokeGameCatalog {
         xpTotal += if (isBrandNew) 160 else 70
         revealDex = task.toDex
 
+        val code = toPoke.dexNumber.toString().padStart(3, '0')
         newNotifications.add(
           0,
           TrainerNotification(
             id = "evo_${task.id}",
-            title = "Эволюция открыла новую форму!",
-            message = "${fromPoke.nameRu} эволюционировал в ${toPoke.nameRu} (#${toPoke.dexNumber.toString().padStart(3, '0')}). Поставьте его на скринсейвер!",
+            title = if (lang == AppLanguage.RU) "Эволюция открыла новую форму!" else "Evolution unlocked a new form!",
+            message =
+              if (lang == AppLanguage.RU) {
+                "${fromPoke.nameRu} эволюционировал в ${toPoke.nameRu} (#$code). Поставьте его на скринсейвер!"
+              } else {
+                "${fromPoke.nameEn} evolved into ${toPoke.nameEn} (#$code). Showcase it on your screensaver!"
+              },
             dexNumber = task.toDex,
             timestampMillis = nowMillis,
             isRead = false,
@@ -606,11 +781,12 @@ object PokeGameCatalog {
   }
 
   /**
-   * 1-tap catch directly from the widget! Returns IMMEDIATELY to the screensaver Pokémon!
+   * 1-tap catch directly from the widget! Returns IMMEDIATELY to the screensaver companion!
    */
   fun catchWildPokemon(state: PokeGameState, nowMillis: Long = System.currentTimeMillis()): PokeGameState {
     val wildDex = state.wildSpawnDexNumber ?: return state
-    val pokemon = findByDex(wildDex)
+    val lang = state.language
+    val creature = findByDex(wildDex)
     val prev = state.caughtEntries[wildDex]
     val newEntry =
       if (prev == null) {
@@ -619,14 +795,23 @@ object PokeGameCatalog {
         prev.copy(caughtCount = prev.caughtCount + 1)
       }
 
-    val xpGain = pokemon.rarity.xpReward + (if (prev == null) 45 else 10)
+    val xpGain = creature.rarity.xpReward + (if (prev == null) 45 else 10)
     var cur = addTrainerXp(state, xpGain)
+    val code = wildDex.toString().padStart(3, '0')
+    val name = creature.displayName(lang)
 
     val note =
       TrainerNotification(
         id = "catch_${wildDex}_$nowMillis",
-        title = if (prev == null) "Новый покемон: ${pokemon.rarity.label}" else "Поймана копия!",
-        message = "#${wildDex.toString().padStart(3, '0')} ${pokemon.nameRu} добавлен в Покедекс (+$xpGain XP).",
+        title =
+          if (lang == AppLanguage.RU) {
+            if (prev == null) "Новое существо: ${creature.rarity.localizedLabel(lang)}" else "Поймана копия!"
+          } else {
+            if (prev == null) "New Creature: ${creature.rarity.localizedLabel(lang)}" else "Duplicate Caught!"
+          },
+        message =
+          if (lang == AppLanguage.RU) "#$code $name добавлен в Бестиарий (+$xpGain XP)."
+          else "#$code $name added to Bestiary (+$xpGain XP).",
         dexNumber = wildDex,
         timestampMillis = nowMillis,
         isRead = prev != null,
@@ -653,18 +838,26 @@ object PokeGameCatalog {
     toDex: Int? = null,
     nowMillis: Long = System.currentTimeMillis(),
   ): Result<PokeGameState> {
+    val lang = state.language
     val fromPoke = findByDex(fromDex)
+    val name = fromPoke.displayName(lang)
     if (!state.caughtEntries.containsKey(fromDex)) {
-      return Result.failure(IllegalStateException("Сначала поймайте ${fromPoke.nameRu}"))
+      return Result.failure(
+        IllegalStateException(if (lang == AppLanguage.RU) "Сначала откройте $name" else "Unlock $name first")
+      )
     }
     if (fromPoke.evolvesToDexes.isEmpty()) {
-      return Result.failure(IllegalStateException("${fromPoke.nameRu} — финальная форма"))
+      return Result.failure(
+        IllegalStateException(if (lang == AppLanguage.RU) "$name — финальная форма" else "$name is already final stage")
+      )
     }
     val chosenTarget =
       if (toDex != null && toDex in fromPoke.evolvesToDexes) toDex else fromPoke.evolvesToDexes.first()
 
     if (state.activeEvolutions.any { it.fromDex == fromDex || it.toDex == chosenTarget }) {
-      return Result.failure(IllegalStateException("Эволюция этого покемона уже идёт"))
+      return Result.failure(
+        IllegalStateException(if (lang == AppLanguage.RU) "Эволюция этого существа уже идёт" else "Evolution already active")
+      )
     }
 
     val task =
@@ -679,13 +872,14 @@ object PokeGameCatalog {
   }
 
   /**
-   * Pure playful tap reaction on the widget (no petting/candy counter).
+   * Playful tap reaction on the widget: adds Lv.1-99 tap XP to the active screensaver companion.
    */
   fun reactToWidgetTap(state: PokeGameState, nowMillis: Long = System.currentTimeMillis()): PokeGameState {
+    val synced = syncScreensaverProgress(state, nowMillis, extraTapsOnActive = 1)
     val updated =
-      state.copy(
+      synced.copy(
         lastTapReactionAtMillis = nowMillis,
-        totalWidgetTaps = state.totalWidgetTaps + 1,
+        totalWidgetTaps = synced.totalWidgetTaps + 1,
       )
     return evaluateAchievements(updated, nowMillis)
   }
@@ -696,22 +890,24 @@ object PokeGameCatalog {
     aura: PokemonAura,
     nowMillis: Long = System.currentTimeMillis(),
   ): Result<PokeGameState> {
+    val lang = state.language
     val entry = state.caughtEntries[dexNumber]
-      ?: return Result.failure(IllegalStateException("Покемон ещё не открыт"))
+      ?: return Result.failure(IllegalStateException(if (lang == AppLanguage.RU) "Существо ещё не открыто" else "Creature not unlocked yet"))
     if (aura == PokemonAura.NONE || !state.unlockedAuras.contains(aura)) {
-      return Result.failure(IllegalStateException("Эта аура ещё не разблокирована"))
+      return Result.failure(IllegalStateException(if (lang == AppLanguage.RU) "Эта аура ещё не разблокирована" else "Aura not unlocked yet"))
     }
-    if (state.pendingSpecialVariantTokens <= 0 && entry.specialAura == PokemonAura.NONE) {
-      return Result.failure(IllegalStateException("Нет доступного токена Особой Версии"))
+    val hasMasteredLv99 = entry.level >= MAX_POKEMON_LEVEL
+    if (!hasMasteredLv99 && state.pendingSpecialVariantTokens <= 0 && entry.specialAura == PokemonAura.NONE) {
+      return Result.failure(IllegalStateException(if (lang == AppLanguage.RU) "Нет доступного токена Особой Версии" else "No Special Variant token available"))
     }
-    val consumeToken = entry.specialAura == PokemonAura.NONE
+    val consumeToken = !hasMasteredLv99 && entry.specialAura == PokemonAura.NONE
     val updatedEntry = entry.copy(specialAura = aura)
     val poke = findByDex(dexNumber)
     val note =
       TrainerNotification(
         id = "aura_${dexNumber}_$nowMillis",
-        title = "Особая версия открыта!",
-        message = "${poke.nameRu} получил: ${aura.label}!",
+        title = if (lang == AppLanguage.RU) "Особая версия открыта!" else "Special Variant Unlocked!",
+        message = "${poke.displayName(lang)}: ${aura.localizedLabel(lang)}!",
         dexNumber = dexNumber,
         timestampMillis = nowMillis,
         isRead = false,
@@ -737,9 +933,17 @@ object PokeGameCatalog {
   fun markAllNotificationsRead(state: PokeGameState): PokeGameState =
     state.copy(notifications = state.notifications.map { it.copy(isRead = true) })
 
-  fun setScreensaverPokemon(state: PokeGameState, dexNumber: Int): PokeGameState {
+  fun setScreensaverPokemon(
+    state: PokeGameState,
+    dexNumber: Int,
+    nowMillis: Long = System.currentTimeMillis(),
+  ): PokeGameState {
     if (!state.caughtEntries.containsKey(dexNumber)) return state
-    return state.copy(screensaverDexNumber = dexNumber)
+    val syncedPrev = syncScreensaverProgress(state, nowMillis)
+    return syncedPrev.copy(
+      screensaverDexNumber = dexNumber,
+      lastScreensaverXpSyncAtMillis = nowMillis,
+    )
   }
 
   fun evaluateCondition(
@@ -750,6 +954,7 @@ object PokeGameCatalog {
     isMusicPlaying: Boolean = false,
     nowMillis: Long = System.currentTimeMillis(),
   ): PokemonConditionSnapshot {
+    val lang = state.language
     val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
     val hour = cal.get(Calendar.HOUR_OF_DAY)
     val timePhase =
@@ -762,6 +967,7 @@ object PokeGameCatalog {
 
     val activeDex = state.wildSpawnDexNumber ?: state.screensaverDexNumber
     val poke = findByDex(activeDex)
+    val pokeName = poke.displayName(lang)
     val isNightSleep = timePhase == DayTimePhase.NIGHT
     val lowBatteryCry = batteryPercent < 30 && !isCharging
     val heartBoost = batteryPercent > 60 || isCharging
@@ -790,42 +996,44 @@ object PokeGameCatalog {
       isTapActive -> {
         dominantMood = ScreensaverMood.TAP_REACT
         candidates = listOf(ScreensaverMood.TAP_REACT, ScreensaverMood.BOUNCE, ScreensaverMood.SPIN)
-        reason = "Отклик на нажатие · ${poke.nameRu} рад вниманию!"
+        reason = if (lang == AppLanguage.RU) "Отклик на нажатие · $pokeName рад вниманию!" else "Tap reaction · $pokeName loves the attention!"
       }
       lowBatteryCry -> {
         dominantMood = ScreensaverMood.CRY
         candidates = listOf(ScreensaverMood.CRY)
-        reason = "Заряд $batteryPercent% (<30%) · переживает и ждёт зарядку"
+        reason = if (lang == AppLanguage.RU) "Заряд $batteryPercent% (<30%) · переживает и ждёт зарядку" else "Battery $batteryPercent% (<30%) · anxious & low power"
       }
       isMusicPlaying -> {
         dominantMood = ScreensaverMood.DANCE
         candidates = listOf(ScreensaverMood.DANCE, ScreensaverMood.DANCE, ScreensaverMood.BOUNCE)
-        reason = "Играет музыка · ${poke.nameRu} танцует в ритм ♪"
+        reason = if (lang == AppLanguage.RU) "Играет музыка · $pokeName танцует в ритм ♪" else "Music playing · $pokeName dances to the beat ♪"
       }
       isNightSleep -> {
         dominantMood = ScreensaverMood.SLEEP
         candidates = listOf(ScreensaverMood.SLEEP)
-        reason = "Ночной сон (23:00–07:00) · ${poke.nameRu} сладко спит Zzz"
+        reason = if (lang == AppLanguage.RU) "Ночной сон (23:00–07:00) · $pokeName спит Zzz" else "Night sleep (23:00–07:00) · $pokeName sleeps Zzz"
       }
       isColdWeather -> {
         dominantMood = ScreensaverMood.SHIVER
         candidates = listOf(ScreensaverMood.SHIVER, ScreensaverMood.LOOK, ScreensaverMood.SHIVER)
         reason =
           if (weatherCond == WeatherCondition.SNOW) {
-            "Идёт снег (${state.weather.tempCelsius.toInt()}°C) · мёрзнет и дрожит ❄"
+            if (lang == AppLanguage.RU) "Снег (${state.weather.tempCelsius.toInt()}°C) · мёрзнет ❄"
+            else "Snowing (${state.weather.tempCelsius.toInt()}°C) · shivering ❄"
           } else {
-            "${weatherCond.label} (${state.weather.tempCelsius.toInt()}°C) · зябко на улице"
+            if (lang == AppLanguage.RU) "${weatherCond.localizedLabel(lang)} (${state.weather.tempCelsius.toInt()}°C) · прохладно"
+            else "${weatherCond.localizedLabel(lang)} (${state.weather.tempCelsius.toInt()}°C) · chilly outside"
           }
       }
       isCharging -> {
         dominantMood = ScreensaverMood.CHARGE
         candidates = listOf(ScreensaverMood.CHARGE, ScreensaverMood.LOVE, ScreensaverMood.BOUNCE)
-        reason = "Зарядка $batteryPercent% ⚡ · полон энергии"
+        reason = if (lang == AppLanguage.RU) "Зарядка $batteryPercent% ⚡ · полон энергии" else "Charging $batteryPercent% ⚡ · energized"
       }
       weatherCond == WeatherCondition.RAIN && poke.type == PokemonType.WATER -> {
         dominantMood = ScreensaverMood.LOVE
         candidates = listOf(ScreensaverMood.LOVE, ScreensaverMood.BOUNCE, ScreensaverMood.SPIN)
-        reason = "Дождь · водный покемон счастлив ♥"
+        reason = if (lang == AppLanguage.RU) "Дождь · водный компаньон счастлив ♥" else "Rainy · water partner thrives ♥"
       }
       heartBoost -> {
         dominantMood = ScreensaverMood.LOVE
@@ -836,7 +1044,7 @@ object PokeGameCatalog {
           ScreensaverMood.SPIN,
           ScreensaverMood.LOOK,
         )
-        reason = "Заряд $batteryPercent% (>60%) · отличное настроение ♥"
+        reason = if (lang == AppLanguage.RU) "Заряд $batteryPercent% (>60%) · отличное настроение ♥" else "Battery $batteryPercent% (>60%) · feeling great ♥"
       }
       else -> {
         dominantMood = ScreensaverMood.WALK
@@ -847,7 +1055,7 @@ object PokeGameCatalog {
           ScreensaverMood.LOOK,
           if (timePhase == DayTimePhase.EVENING) ScreensaverMood.SLEEP else ScreensaverMood.IDLE,
         )
-        reason = "${timePhase.label} · ${weatherCond.label} ${state.weather.tempCelsius.toInt()}°C"
+        reason = "${timePhase.localizedLabel(lang)} · ${weatherCond.localizedLabel(lang)} ${state.weather.tempCelsius.toInt()}°C"
       }
     }
 

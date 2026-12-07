@@ -5,11 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.model.AppLanguage
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokemonHat
 import com.example.services.HatAndAuraRenderer
 import com.example.services.PokemonHeadAnatomy
 import com.example.services.PokemonSpriteService
+import com.example.services.WidgetBitmapHelper
+import com.example.ui.i18n.AppCopy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -23,14 +26,14 @@ import org.robolectric.annotation.Config
 class ExampleRobolectricTest {
 
   @Test
-  fun `app name matches Soho pokemon`() {
+  fun `app name matches Soho trainer`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
-    assertEquals("Soho pokemon", appName)
+    assertEquals("Soho trainer", appName)
   }
 
   @Test
-  fun `scale2x doubles sprite pixel resolution cleanly`() {
+  fun `integerPixelUpscale and enhancePixelSprite preserve sharp square pixels`() {
     val src = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
     src.eraseColor(Color.TRANSPARENT)
     for (y in 12..36) {
@@ -38,26 +41,46 @@ class ExampleRobolectricTest {
         src.setPixel(x, y, Color.GREEN)
       }
     }
-    val upscaled = PokemonSpriteService.scale2x(PokemonSpriteService.scale2x(src))
+    val upscaled = PokemonSpriteService.integerPixelUpscale(src, scale = 4)
     assertEquals(192, upscaled.width)
     assertEquals(192, upscaled.height)
+
+    val enhanced = PokemonSpriteService.enhancePixelSprite(src)
+    assertTrue("Trimmed + upscaled sprite should be integer multiple of 4", enhanced.width % 4 == 0)
+    assertTrue("Enhanced sprite should be at least 96px", enhanced.width >= 96)
   }
 
   @Test
-  fun `pixel hats fit individualized head anchors per pokemon`() {
-    val bulbasaur = PokeGameCatalog.findByDex(1)
+  fun `circular widget safe inner radius stays strictly inside battery ring`() {
+    val size = 220f
+    val safeInner = WidgetBitmapHelper.computeSafeInnerRadius(size)
+    assertTrue("Safe inner radius must stay cleanly inside half-size 110f", safeInner in 75f..96f)
+  }
+
+  @Test
+  fun `localization provides RU Bestiary and EN Bestiary copy`() {
+    val ru = AppCopy.forLanguage(AppLanguage.RU)
+    val en = AppCopy.forLanguage(AppLanguage.EN)
+    assertEquals("Бестиарий", ru.tabBestiary)
+    assertEquals("Bestiary", en.tabBestiary)
+    assertEquals("Soho trainer", ru.appTitle)
+    assertEquals("Soho trainer", en.appTitle)
+  }
+
+  @Test
+  fun `pixel hats fit individualized head anchors per companion`() {
+    val starter = PokeGameCatalog.findByDex(1)
     val pikachu = PokeGameCatalog.findByDex(25)
-    val voltorb = PokeGameCatalog.findByDex(100)
+    val orb = PokeGameCatalog.findByDex(100)
 
-    val bulbAnchor = PokemonHeadAnatomy.anchorFor(bulbasaur)
+    val starterAnchor = PokemonHeadAnatomy.anchorFor(starter)
     val pikaAnchor = PokemonHeadAnatomy.anchorFor(pikachu)
-    val voltAnchor = PokemonHeadAnatomy.anchorFor(voltorb)
+    val orbAnchor = PokemonHeadAnatomy.anchorFor(orb)
 
-    assertTrue("Bulbasaur head is shifted left clear of bulb", bulbAnchor.normX <= -0.15f)
+    assertTrue("Bulbasaur head is shifted left clear of bulb", starterAnchor.normX <= -0.15f)
     assertTrue("Pikachu marks tall ears for ear-slotted cap", pikaAnchor.hasTallEars)
-    assertNotEquals(bulbAnchor.normX, voltAnchor.normX)
+    assertNotEquals(starterAnchor.normX, orbAnchor.normX)
 
-    // Render every unlocked hat onto a real Canvas for Bulbasaur and Pikachu cleanly
     val sprite = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).apply {
       for (y in 28..88) {
         for (x in 16..80) setPixel(x, y, Color.CYAN)
@@ -68,9 +91,30 @@ class ExampleRobolectricTest {
     PokemonHat.entries.filter { it != PokemonHat.NONE }.forEach { hat ->
       canvas.save()
       canvas.translate(64f, 64f)
-      HatAndAuraRenderer.drawIndividualPixelHat(canvas, bulbasaur, sprite, 44f, hat)
+      HatAndAuraRenderer.drawIndividualPixelHat(canvas, starter, sprite, 44f, hat)
       HatAndAuraRenderer.drawIndividualPixelHat(canvas, pikachu, sprite, 44f, hat)
       canvas.restore()
     }
+  }
+
+  @Test
+  fun `visual hat thumbnails and weather music companion badges render cleanly`() {
+    val starter = PokeGameCatalog.findByDex(1)
+    PokemonHat.entries.forEach { hat ->
+      val thumb = HatAndAuraRenderer.renderHatThumbnailBitmap(hat)
+      assertEquals(80, thumb.width)
+      assertEquals(80, thumb.height)
+    }
+    val badge =
+      WidgetBitmapHelper.renderCompanionBadgeBitmap(
+        pokemon = starter,
+        spriteBitmap = null,
+        aura = com.example.data.model.PokemonAura.CHAMPION_GOLD,
+        hat = PokemonHat.CROWN,
+        weather = com.example.data.model.WeatherCondition.SNOW,
+        isMusicActive = true,
+      )
+    assertEquals(128, badge.width)
+    assertEquals(128, badge.height)
   }
 }

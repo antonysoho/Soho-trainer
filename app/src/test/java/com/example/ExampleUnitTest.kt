@@ -152,7 +152,7 @@ class ExampleUnitTest {
       )
     val encoded = json.encodeToString(PokeBackupEnvelope(state = state))
     val decoded = json.decodeFromString<PokeBackupEnvelope>(encoded)
-    assertEquals("Soho pokemon", decoded.appName)
+    assertEquals("Soho trainer", decoded.appName)
     assertEquals(25, decoded.state.screensaverDexNumber)
     assertEquals(PokemonHat.HEADPHONES, decoded.state.equippedHat)
   }

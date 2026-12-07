@@ -389,6 +389,147 @@ object HatAndAuraRenderer {
     }
   }
 
+  /**
+   * Renders a centered pixel-art hat icon bitmap for the Apple-style Hat Wardrobe selector tiles.
+   */
+  fun renderHatThumbnailBitmap(
+    hat: PokemonHat,
+    accentRgb: Int = 0xFF78C850.toInt(),
+    sizePx: Int = 80,
+  ): Bitmap {
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val accentLight = lightenColor(accentRgb, 0.35f)
+    val accentDark = darkenColor(accentRgb, 0.32f)
+
+    if (hat == PokemonHat.NONE) {
+      val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF9898A2.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = sizePx * 0.06f
+      }
+      canvas.drawCircle(sizePx / 2f, sizePx / 2f, sizePx * 0.25f, ring)
+      canvas.drawLine(sizePx * 0.32f, sizePx * 0.68f, sizePx * 0.68f, sizePx * 0.32f, ring)
+      return bmp
+    }
+
+    canvas.save()
+    if (hat == PokemonHat.HEADPHONES) {
+      canvas.translate(sizePx * 0.5f, sizePx * 0.42f)
+      val dummyFit = ResolvedHeadFit(
+        centerX = 0f,
+        surfaceY = 0f,
+        hatWidthPx = sizePx * 0.62f,
+        tiltDeg = 0f,
+        earSpanPx = sizePx * 0.56f,
+        hasTallEars = false,
+        typeAccentRgb = accentRgb,
+      )
+      drawPixelHeadphones(canvas, dummyFit, accentRgb, accentLight)
+      canvas.restore()
+      return bmp
+    }
+
+    canvas.translate(sizePx * 0.5f, sizePx * 0.72f)
+    val grid =
+      when (hat) {
+        PokemonHat.TRAINER_CAP ->
+          listOf(
+            ".....KKKKKK.....",
+            "...KKRRRRRRKK...",
+            "..KRRRWWWWRRRK..",
+            "..KRRWWAAWWRDK..",
+            ".KRRRRWWWWDDDRK.",
+            ".KAAAAAAAAAAAAK.",
+            "KKKKKKKKKKKKKKK.",
+            "KKKKKKKKDDDDDKK.",
+          )
+        PokemonHat.CLOWN_HAT ->
+          listOf(
+            ".KWK........KWK.",
+            ".KAK..KKKK..KBK.",
+            "..KY..KRRK..KB..",
+            ".KYYK.KRAK.KBBK.",
+            ".KYYKKRAAKKBBK..",
+            "KYYYYRRAAARBBBK.",
+            "KOOYYRRRRRBBNNK.",
+            "KKKKKKKKKKKKKKK.",
+          )
+        PokemonHat.SANTA_HAT ->
+          listOf(
+            "...........KKK..",
+            "....KKKKK..KWK..",
+            "...KRRRRRKKWWK..",
+            "..KRRRRRRKKK....",
+            ".KRRRRDRRRK.....",
+            ".KRRRDDRRRK.....",
+            "KWWWWWWWWWWK....",
+            "KSSSSSSSSSSK....",
+            "KKKKKKKKKKKK....",
+          )
+        PokemonHat.HARD_HAT ->
+          listOf(
+            ".....KKKKKK.....",
+            "...KKYYOOYYKK...",
+            "..KYYYYOOYYYYK..",
+            "..KYYAYOOYAYYK..",
+            ".KYYYYYOOYYYYYK.",
+            ".KOOOOOOOOOOOOK.",
+            "KYYYYYYYYYYYYYYK",
+            "KKKKKKKKKKKKKKKK",
+          )
+        PokemonHat.BEANIE ->
+          listOf(
+            "......KKKK......",
+            ".....KWWWWK.....",
+            "....KKBBBBKK....",
+            "...KBBBBBBBBK...",
+            "..KBBALLLLBBBK..",
+            "..KBAAAAAAAAAK..",
+            ".KBBBBBBBBBBBBK.",
+            ".KNNNNNNNNNNNNK.",
+            ".KKKKKKKKKKKKKK.",
+          )
+        PokemonHat.WIZARD_HAT ->
+          listOf(
+            ".......KK.......",
+            "......KNNK......",
+            ".....KNNNNK.....",
+            ".....KNNYNK.....",
+            "....KNNYYYNK....",
+            "....KNKNNNNK....",
+            "...KAAAAAAAAK...",
+            ".KKNNNNNNNNNNKK.",
+            "KNNNNNNNNNNNNNNK",
+            "KKKKKKKKKKKKKKKK",
+          )
+        PokemonHat.CROWN ->
+          listOf(
+            "KK....KKKK....KK",
+            "KYK..KYYYYK..KYK",
+            "KYYKKYYLLYYKKYYK",
+            "KYYYYYYAAYYYYYYK",
+            "KYYOYYYAAYYYOYYK",
+            "KYYYYYYYYYYYYYYK",
+            "KOOOOOOOOOOOOOOK",
+            "KKKKKKKKKKKKKKKK",
+          )
+        PokemonHat.NONE, PokemonHat.HEADPHONES -> emptyList()
+      }
+
+    renderPixelMatrix(
+      canvas = canvas,
+      rows = grid,
+      targetWidthPx = sizePx * 0.72f,
+      anchorBottomOverlapRows = 0.2f,
+      accent = accentRgb,
+      accentLight = accentLight,
+      accentDark = accentDark,
+    )
+    canvas.restore()
+    return bmp
+  }
+
   private fun drawPixelCrossSpark(canvas: Canvas, cx: Float, cy: Float, px: Float, paint: Paint) {
     canvas.drawRect(cx - px * 0.5f, cy - px * 1.5f, cx + px * 0.5f, cy + px * 1.5f, paint)
     canvas.drawRect(cx - px * 1.5f, cy - px * 0.5f, cx + px * 1.5f, cy + px * 0.5f, paint)
