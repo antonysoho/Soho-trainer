@@ -57,7 +57,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload latest Soho-trainer.apk --clobber || \
-          gh release create latest Soho-trainer.apk \
-            --title "Soho trainer — Download APK" \
-            --notes "Latest Android build of Soho trainer. Download Soho-trainer.apk and install on Android."
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest Soho-trainer.apk --clobber
+            gh release edit latest \
+              --title "Soho trainer v2.0 — Download APK" \
+              --notes-file .github/RELEASE_NOTES.md
+          else
+            gh release create latest Soho-trainer.apk \
+              --title "Soho trainer v2.0 — Download APK" \
+              --notes-file .github/RELEASE_NOTES.md
+          fi
