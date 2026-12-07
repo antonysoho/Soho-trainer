@@ -92,6 +92,10 @@ fun CircularPokemonStage(
       spriteBmp ?: WidgetBitmapHelper.renderFallbackSpriteBitmap(pokemon, 128)
     }
   val displayBmp = remember(resolvedBmp) { resolvedBmp.asImageBitmap() }
+  val sleepingDisplayBmp =
+    remember(pokemon.dexNumber, resolvedBmp) {
+      com.example.services.PokemonEyeSleepRenderer.createSleepingSpriteBitmap(pokemon, resolvedBmp).asImageBitmap()
+    }
 
   var mood by remember(
     pokemon.dexNumber,
@@ -480,49 +484,26 @@ fun CircularPokemonStage(
         contentAlignment = Alignment.Center,
       ) {
         Image(
-          bitmap = displayBmp,
+          bitmap = if (showSleepZ) sleepingDisplayBmp else displayBmp,
           contentDescription = pokemon.displayName(strings.lang),
           filterQuality = FilterQuality.None,
           modifier = Modifier.fillMaxSize(),
         )
 
-        if ((!isWild && hat != PokemonHat.NONE) || showSleepZ) {
+        if (!isWild && hat != PokemonHat.NONE) {
           Canvas(modifier = Modifier.fillMaxSize()) {
             val halfBox = size.minDimension * 0.5f
-            if (!isWild && hat != PokemonHat.NONE) {
-              drawIntoCanvas { canvas ->
-                canvas.nativeCanvas.save()
-                canvas.nativeCanvas.translate(size.width * 0.5f, size.height * 0.5f)
-                HatAndAuraRenderer.drawIndividualPixelHat(
-                  canvas = canvas.nativeCanvas,
-                  pokemon = pokemon,
-                  spriteBitmap = resolvedBmp,
-                  drawBoxHalfSize = halfBox,
-                  hat = hat,
-                )
-                canvas.nativeCanvas.restore()
-              }
-            }
-            if (showSleepZ) {
-              val eyeColor = if (isLightOnDark) NothingBlack else NothingChalk
-              drawArc(
-                color = eyeColor,
-                startAngle = 15f,
-                sweepAngle = 150f,
-                useCenter = false,
-                topLeft = Offset(size.width * 0.5f - halfBox * 0.38f, size.height * 0.5f - halfBox * 0.22f),
-                size = Size(halfBox * 0.26f, halfBox * 0.18f),
-                style = Stroke(width = 2.0f * density),
+            drawIntoCanvas { canvas ->
+              canvas.nativeCanvas.save()
+              canvas.nativeCanvas.translate(size.width * 0.5f, size.height * 0.5f)
+              HatAndAuraRenderer.drawIndividualPixelHat(
+                canvas = canvas.nativeCanvas,
+                pokemon = pokemon,
+                spriteBitmap = resolvedBmp,
+                drawBoxHalfSize = halfBox,
+                hat = hat,
               )
-              drawArc(
-                color = eyeColor,
-                startAngle = 15f,
-                sweepAngle = 150f,
-                useCenter = false,
-                topLeft = Offset(size.width * 0.5f + halfBox * 0.12f, size.height * 0.5f - halfBox * 0.22f),
-                size = Size(halfBox * 0.26f, halfBox * 0.18f),
-                style = Stroke(width = 2.0f * density),
-              )
+              canvas.nativeCanvas.restore()
             }
           }
         }

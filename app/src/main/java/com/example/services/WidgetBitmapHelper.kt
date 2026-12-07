@@ -188,11 +188,12 @@ object WidgetBitmapHelper {
     val radius = s / 2f
     val safeInner = computeSafeInnerRadius(s.toFloat())
     val baseSprite = spriteBitmap ?: renderFallbackSpriteBitmap(pokemon, 128)
+    val sleepingSprite by lazy(LazyThreadSafetyMode.NONE) {
+      PokemonEyeSleepRenderer.createSleepingSpriteBitmap(pokemon, baseSprite)
+    }
 
     val pixelPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
     val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val contrastTextColor =
-      if (habitat.isLight && !condition.isNightSleep) 0xFF111214.toInt() else 0xFFF3F3F1.toInt()
     val zPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFDE68A.toInt()
@@ -217,11 +218,6 @@ object WidgetBitmapHelper {
       color = 0xFFF472B6.toInt()
       textSize = s * 0.115f
       isFakeBoldText = true
-    }
-    val sleepEyePaint = Paint().apply {
-      color = contrastTextColor
-      style = Paint.Style.STROKE
-      strokeWidth = (s * 0.020f).coerceAtLeast(1.8f)
     }
     val accentPaint = Paint().apply { color = 0xFFD71921.toInt(); isAntiAlias = false }
 
@@ -365,6 +361,13 @@ object WidgetBitmapHelper {
               val breath = sin(t * 4f * PI).toFloat()
               dy = breath * s * 0.015f
             }
+            ScreensaverMood.SLEEP -> {
+              val breath = sin(t * 2f * PI).toFloat()
+              dy = s * 0.035f
+              scaleX = 1.03f + breath * 0.02f
+              scaleY = 0.93f - breath * 0.02f
+              showSleepZ = (f / 3) % 3 + 1
+            }
             else -> {
               val breath = sin(t * 2f * PI).toFloat()
               dy = breath * s * 0.015f
@@ -429,7 +432,8 @@ object WidgetBitmapHelper {
       if (!isWild) {
         HatAndAuraRenderer.drawPokemonAura(canvas, 0f, 0f, s * 0.31f, aura, t)
       }
-      canvas.drawBitmap(baseSprite, null, RectF(-halfBox, -halfBox, halfBox, halfBox), pixelPaint)
+      val drawnSprite = if (showSleepZ > 0) sleepingSprite else baseSprite
+      canvas.drawBitmap(drawnSprite, null, RectF(-halfBox, -halfBox, halfBox, halfBox), pixelPaint)
 
       if (hasHat) {
         HatAndAuraRenderer.drawIndividualPixelHat(
@@ -438,23 +442,6 @@ object WidgetBitmapHelper {
           spriteBitmap = baseSprite,
           drawBoxHalfSize = halfBox,
           hat = hat,
-        )
-      }
-
-      if (showSleepZ > 0) {
-        canvas.drawArc(
-          RectF(-halfBox * 0.38f, -halfBox * 0.20f, -halfBox * 0.12f, 0f),
-          15f,
-          150f,
-          false,
-          sleepEyePaint,
-        )
-        canvas.drawArc(
-          RectF(halfBox * 0.12f, -halfBox * 0.20f, halfBox * 0.38f, 0f),
-          15f,
-          150f,
-          false,
-          sleepEyePaint,
         )
       }
       canvas.restore()
