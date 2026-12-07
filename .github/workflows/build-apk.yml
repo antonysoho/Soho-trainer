@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,9 +25,11 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Ensure debug keystore exists for CI build
+      - name: Restore stable debug keystore for consistent APK updates
         run: |
-          if [ ! -f debug.keystore ]; then
+          if [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          elif [ ! -f debug.keystore ]; then
             keytool -genkey -v -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
@@ -39,8 +44,20 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug
 
+      - name: Prepare APK file
+        run: cp app/build/outputs/apk/debug/app-debug.apk Soho-pokemon.apk
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PixelWidgets-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: SohoPokemon-debug-apk
+          path: Soho-pokemon.apk
+
+      - name: Publish public APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload latest Soho-pokemon.apk --clobber || \
+          gh release create latest Soho-pokemon.apk \
+            --title "Soho pokemon — Скачать APK" \
+            --notes "Актуальная сборка Android-приложения Soho pokemon. Скачайте Soho-pokemon.apk и установите на Android."
