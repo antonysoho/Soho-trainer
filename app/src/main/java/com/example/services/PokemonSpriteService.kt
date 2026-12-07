@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import com.example.data.model.PokeGameCatalog
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -32,10 +33,13 @@ class PokemonSpriteService(private val context: Context) {
       .toSet()
 
   fun loadCachedSpriteBitmap(dexNumber: Int): Bitmap? {
+    upscaledCache[dexNumber]?.let { return it }
     val file = spriteFile(dexNumber)
     if (!file.exists() || file.length() < 64L) return null
     val raw = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull() ?: return null
-    return trimTransparentBounds(raw)
+    val enhanced = enhancePixelSprite(raw)
+    upscaledCache[dexNumber] = enhanced
+    return enhanced
   }
 
   suspend fun ensureSpriteCached(dexNumber: Int): Bitmap? =
@@ -61,7 +65,9 @@ class PokemonSpriteService(private val context: Context) {
               FileOutputStream(outFile).use { fos ->
                 raw.compress(Bitmap.CompressFormat.PNG, 100, fos)
               }
-              trimTransparentBounds(raw)
+              val enhanced = enhancePixelSprite(raw)
+              upscaledCache[dexNumber] = enhanced
+              enhanced
             }
           }.getOrNull()
         if (fetched != null) {
@@ -86,6 +92,69 @@ class PokemonSpriteService(private val context: Context) {
     }
 
   companion object {
+    private val upscaledCache = ConcurrentHashMap<Int, Bitmap>()
+
+    fun enhancePixelSprite(raw: Bitmap): Bitmap {
+      val trimmed = trimTransparentBounds(raw)
+      return if (maxOf(trimmed.width, trimmed.height) <= 128) {
+        // Double Scale2x (4x resolution): refines pixel diagonals sharply without blur
+        scale2x(scale2x(trimmed))
+      } else {
+        trimmed
+      }
+    }
+
+    /**
+     * AdvanceMAME Scale2x (EPX) algorithm for genuine pixel-art resolution doubling.
+     * Turns 48px sprites into sharp 192px pixel sprites while preserving crisp 1px outlines.
+     */
+    fun scale2x(src: Bitmap): Bitmap {
+      val w = src.width
+      val h = src.height
+      if (w < 2 || h < 2) return src
+
+      val inPx = IntArray(w * h)
+      src.getPixels(inPx, 0, w, 0, 0, w, h)
+
+      val outW = w * 2
+      val outH = h * 2
+      val outPx = IntArray(outW * outH)
+
+      for (y in 0 until h) {
+        val yUp = if (y > 0) y - 1 else y
+        val yDn = if (y < h - 1) y + 1 else y
+        val row = y * w
+        val rowUp = yUp * w
+        val rowDn = yDn * w
+        val outRow1 = (y * 2) * outW
+        val outRow2 = (y * 2 + 1) * outW
+
+        for (x in 0 until w) {
+          val xLt = if (x > 0) x - 1 else x
+          val xRt = if (x < w - 1) x + 1 else x
+
+          val p = inPx[row + x]
+          val a = inPx[rowUp + x]
+          val b = inPx[row + xRt]
+          val c = inPx[row + xLt]
+          val d = inPx[rowDn + x]
+
+          val p1 = if (c == a && c != d && a != b) a else p
+          val p2 = if (a == b && a != c && b != d) b else p
+          val p3 = if (d == c && d != b && c != a) c else p
+          val p4 = if (b == d && b != a && d != c) d else p
+
+          val ox = x * 2
+          outPx[outRow1 + ox] = p1
+          outPx[outRow1 + ox + 1] = p2
+          outPx[outRow2 + ox] = p3
+          outPx[outRow2 + ox + 1] = p4
+        }
+      }
+
+      return Bitmap.createBitmap(outPx, outW, outH, Bitmap.Config.ARGB_8888)
+    }
+
     /**
      * Crops away transparent outer padding of PokeAPI 96x96 sprites so the Pokémon fills
      * the circular widget boldly and is never tiny inside 1x1 or 2x2 cells.
@@ -123,7 +192,7 @@ class PokemonSpriteService(private val context: Context) {
       val side = maxOf(contentW, contentH)
       val cx = (minX + maxX) / 2
       val cy = (minY + maxY) / 2
-      val paddedHalf = ((side * 1.08f) / 2f).toInt().coerceAtLeast(8)
+      val paddedHalf = ((side * 1.06f) / 2f).toInt().coerceAtLeast(8)
 
       val left = (cx - paddedHalf).coerceAtLeast(0)
       val top = (cy - paddedHalf).coerceAtLeast(0)

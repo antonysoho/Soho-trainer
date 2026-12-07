@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -85,10 +84,11 @@ fun CircularPokemonStage(
     value = PokemonSpriteService(context).ensureSpriteCached(pokemon.dexNumber)
   }
 
-  val displayBmp =
+  val resolvedBmp =
     remember(pokemon.dexNumber, spriteBmp) {
-      (spriteBmp ?: WidgetBitmapHelper.renderFallbackSpriteBitmap(pokemon, 120)).asImageBitmap()
+      spriteBmp ?: WidgetBitmapHelper.renderFallbackSpriteBitmap(pokemon, 128)
     }
+  val displayBmp = remember(resolvedBmp) { resolvedBmp.asImageBitmap() }
 
   var mood by remember(
     pokemon.dexNumber,
@@ -325,7 +325,6 @@ fun CircularPokemonStage(
         .testTag("circular_poke_widget_stage"),
     contentAlignment = Alignment.Center,
   ) {
-    // Layer 1: Radial spotlight, time sky, dot-matrix grid, weather particles, aura & ground shadow
     Canvas(modifier = Modifier.fillMaxSize()) {
       drawCircle(
         brush =
@@ -397,7 +396,6 @@ fun CircularPokemonStage(
         else -> Unit
       }
 
-      // Ground shadow
       val shadowScale = (1f + offsetY / 36f).coerceIn(0.60f, 1.15f)
       drawOval(
         color = if (isWild) Color(0x55D71921) else Color(0x44000000),
@@ -409,7 +407,6 @@ fun CircularPokemonStage(
         size = Size(size.width * 0.44f * shadowScale, size.height * 0.08f * shadowScale),
       )
 
-      // Special Aura behind sprite
       if (!isWild && aura != PokemonAura.NONE) {
         drawIntoCanvas { canvas ->
           HatAndAuraRenderer.drawPokemonAura(
@@ -453,11 +450,11 @@ fun CircularPokemonStage(
       }
     }
 
-    // Layer 2: Bold Pokémon Sprite + Equippable Hat + Sleep eyes transformed together
+    val boxFraction = if (!isWild && hat != PokemonHat.NONE) 0.73f else 0.77f
     Box(
       modifier =
         Modifier
-          .fillMaxSize(0.73f)
+          .fillMaxSize(boxFraction)
           .graphicsLayer {
             translationX = offsetX * density
             translationY = offsetY * density
@@ -481,13 +478,16 @@ fun CircularPokemonStage(
           val halfBox = size.minDimension * 0.5f
           if (!isWild && hat != PokemonHat.NONE) {
             drawIntoCanvas { canvas ->
-              HatAndAuraRenderer.drawPokemonHat(
+              canvas.nativeCanvas.save()
+              canvas.nativeCanvas.translate(size.width * 0.5f, size.height * 0.5f)
+              HatAndAuraRenderer.drawIndividualPixelHat(
                 canvas = canvas.nativeCanvas,
-                headX = size.width * 0.5f,
-                headY = size.height * 0.5f - halfBox * 0.60f,
-                hatWidth = halfBox * 0.88f,
+                pokemon = pokemon,
+                spriteBitmap = resolvedBmp,
+                drawBoxHalfSize = halfBox,
                 hat = hat,
               )
+              canvas.nativeCanvas.restore()
             }
           }
           if (showSleepZ) {
@@ -515,9 +515,8 @@ fun CircularPokemonStage(
       }
     }
 
-    // Layer 3: Outer Perimeter Circular Battery Progress Ring
     Canvas(modifier = Modifier.fillMaxSize()) {
-      val strokeW = (size.minDimension * 0.038f).coerceAtLeast(3.dp.toPx())
+      val strokeW = (size.minDimension * 0.036f).coerceAtLeast(3.dp.toPx())
       val inset = strokeW * 0.6f
       val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
       drawArc(
@@ -609,10 +608,10 @@ fun CircularPokemonStage(
       )
     }
 
+    // Bottom badge without "РАД!" tap reaction pill
     val bottomBadge: String? =
       when {
         isWild -> "ЛОВИ!"
-        condition.isTapReactionActive -> "♥ РАД!"
         condition.evolutionReadyCount > 0 -> "ЭВО!"
         condition.isMusicPlaying -> "♪ ${condition.batteryPercent}%"
         isExpanded2x2 -> "${condition.weather.condition.badge} ${condition.batteryPercent}%"
@@ -624,7 +623,6 @@ fun CircularPokemonStage(
         when {
           isWild -> NothingRed
           condition.evolutionReadyCount > 0 -> Color(0xFFF5B400)
-          condition.isTapReactionActive -> Color(0xFFFF3B5C)
           else -> Color(0xCC0B0C0E)
         }
       val fg = if (condition.evolutionReadyCount > 0) NothingBlack else NothingChalk

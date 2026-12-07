@@ -80,12 +80,10 @@ class PokeTapWidgetAction : ActionCallback {
     val before = repo.getPokeGameState()
 
     if (before.wildSpawnDexNumber != null) {
-      // 1-tap wild catch -> IMMEDIATELY return to the screensaver Pokémon!
       val caughtState = repo.updatePokeGame { PokeGameCatalog.catchWildPokemon(it) }
       spriteService.ensureSpriteCached(caughtState.screensaverDexNumber)
       WidgetUpdateCoordinator.updatePokeWidget(context)
     } else {
-      // Playful tap reaction directly on the screensaver widget
       val cachedPool = spriteService.cachedStage1DexPool()
       val reacted =
         repo.updatePokeGame { cur ->
@@ -116,7 +114,6 @@ class PokeCatchWidget : GlanceAppWidget() {
     val cachedPool = spriteService.cachedStage1DexPool()
     val state = repo.updatePokeGame { PokeGameCatalog.maybeAutoSpawn(it, cachedDexPool = cachedPool) }
 
-    // Notify if a 24h evolution finished while idle
     val oldIds = before.notifications.map { it.id }.toSet()
     state.notifications
       .filter { it.kind == "EVOLUTION" && !oldIds.contains(it.id) }
@@ -144,12 +141,18 @@ class PokeCatchWidget : GlanceAppWidget() {
     val activeDex = state.wildSpawnDexNumber ?: state.screensaverDexNumber
     val pokemon = PokeGameCatalog.findByDex(activeDex)
 
-    // Ensure the real portrait sprite is loaded before rendering frames
     val spriteBmp = spriteService.ensureSpriteCached(activeDex)
-
     val aura =
       if (isWild) PokemonAura.NONE
       else state.caughtEntries[activeDex]?.specialAura ?: PokemonAura.NONE
+
+    val backdropBmp =
+      WidgetBitmapHelper.renderStaticBackdropAndRing(
+        habitat = state.habitatTheme,
+        condition = condition,
+        isWild = isWild,
+        sizePx = 220,
+      )
 
     val frames: List<Bitmap> =
       WidgetBitmapHelper.renderCircularPokemonFrames(
@@ -160,11 +163,12 @@ class PokeCatchWidget : GlanceAppWidget() {
         aura = aura,
         hat = state.equippedHat,
         isWild = isWild,
-        frameSizePx = 80,
+        frameSizePx = 116,
       )
 
     val stageRemoteViews =
       RemoteViews(context.packageName, R.layout.widget_poke_animated_stage).apply {
+        setImageViewBitmap(R.id.poke_bg_and_ring, backdropBmp)
         FRAME_VIEW_IDS.forEachIndexed { idx, viewId ->
           val bmp = frames.getOrNull(idx) ?: frames.first()
           setImageViewBitmap(viewId, bmp)
@@ -221,16 +225,6 @@ class PokeCatchWidget : GlanceAppWidget() {
         R.id.poke_frame_11,
         R.id.poke_frame_12,
         R.id.poke_frame_13,
-        R.id.poke_frame_14,
-        R.id.poke_frame_15,
-        R.id.poke_frame_16,
-        R.id.poke_frame_17,
-        R.id.poke_frame_18,
-        R.id.poke_frame_19,
-        R.id.poke_frame_20,
-        R.id.poke_frame_21,
-        R.id.poke_frame_22,
-        R.id.poke_frame_23,
       )
   }
 }
@@ -248,7 +242,6 @@ private fun PokeCatchWidgetContent(
   val isWild = state.wildSpawnDexNumber != null
   val tapReactionAction = actionRunCallback<PokeTapWidgetAction>()
 
-  // Always a centered perfect circle from 1x1 to 2x2 without displaying Pokémon name
   Box(
     modifier = GlanceModifier.fillMaxSize(),
     contentAlignment = Alignment.Center,
@@ -266,10 +259,10 @@ private fun PokeCatchWidgetContent(
         modifier = GlanceModifier.fillMaxSize(),
       )
 
+      // Bottom badge only for wild catch, ready evolution, or expanded weather/music status (no "РАД!" bubble)
       val bottomPillText: String? =
         when {
           isWild -> "ЛОВИ!"
-          condition.isTapReactionActive -> "♥ РАД!"
           condition.evolutionReadyCount > 0 -> "ЭВО!"
           condition.isMusicPlaying -> "♪ ${condition.batteryPercent}%"
           isExpanded2x2 -> "${condition.weather.condition.badge} ${condition.batteryPercent}%"
@@ -281,14 +274,10 @@ private fun PokeCatchWidgetContent(
           when {
             isWild -> Color(0xFFD71921)
             condition.evolutionReadyCount > 0 -> Color(0xFFF5B400)
-            condition.isTapReactionActive -> Color(0xFFFF3B5C)
             else -> Color(0xCC0B0C0E)
           }
         val pillFg =
-          when {
-            condition.evolutionReadyCount > 0 -> Color(0xFF0E0F11)
-            else -> Color(0xFFF3F3F1)
-          }
+          if (condition.evolutionReadyCount > 0) Color(0xFF0E0F11) else Color(0xFFF3F3F1)
 
         Box(
           modifier = GlanceModifier.fillMaxSize().padding(bottom = if (isExpanded2x2) 8.dp else 4.dp),
