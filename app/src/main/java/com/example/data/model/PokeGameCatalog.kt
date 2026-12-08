@@ -297,6 +297,7 @@ object PokeGameCatalog {
         rewardSummary = "Шапка: Кепка тренера · +50 XP",
         rewardSummaryEn = "Hat: Trainer Cap · +50 XP",
         rewardHat = PokemonHat.TRAINER_CAP,
+        xpBonus = 50,
         target = 1,
       ),
       AchievementDefinition(
@@ -308,7 +309,32 @@ object PokeGameCatalog {
         rewardSummary = "Шапка: Клоунский колпак · +45 XP",
         rewardSummaryEn = "Hat: Jester Hat · +45 XP",
         rewardHat = PokemonHat.CLOWN_HAT,
+        xpBonus = 45,
         target = 5,
+      ),
+      AchievementDefinition(
+        id = "ach_tap_50",
+        title = "Дружба в касаниях",
+        titleEn = "Best Friends",
+        description = "Поприветствуйте напарника на виджете 50 раз",
+        descriptionEn = "Tap your companion widget 50 times",
+        rewardSummary = "Токен Особой Версии · +120 XP",
+        rewardSummaryEn = "Special Variant Token · +120 XP",
+        grantsSpecialVariantToken = true,
+        xpBonus = 120,
+        target = 50,
+      ),
+      AchievementDefinition(
+        id = "ach_tap_250",
+        title = "Верный ритм",
+        titleEn = "Loyal Companion",
+        description = "Наберите 250 нажатий на круглое окно напарника",
+        descriptionEn = "Reach 250 taps on your circular companion widget",
+        rewardSummary = "Аура Сохо Crimson · +220 XP",
+        rewardSummaryEn = "Soho Crimson Aura · +220 XP",
+        rewardAura = PokemonAura.SOHO_CRIMSON,
+        xpBonus = 220,
+        target = 250,
       ),
       AchievementDefinition(
         id = "ach_music_dance",
@@ -319,7 +345,19 @@ object PokeGameCatalog {
         rewardSummary = "Шапка: Наушники Soho · +55 XP",
         rewardSummaryEn = "Hat: Soho Phones · +55 XP",
         rewardHat = PokemonHat.HEADPHONES,
+        xpBonus = 55,
         target = 1,
+      ),
+      AchievementDefinition(
+        id = "ach_music_15",
+        title = "Танцпол Сохо",
+        titleEn = "Soho Dancefloor",
+        description = "Запустите музыкальный ритм для напарника 15 раз",
+        descriptionEn = "Trigger music dance mode 15 times",
+        rewardSummary = "+140 XP тренера",
+        rewardSummaryEn = "+140 Trainer XP",
+        xpBonus = 140,
+        target = 15,
       ),
       AchievementDefinition(
         id = "ach_weather_cozy",
@@ -330,7 +368,44 @@ object PokeGameCatalog {
         rewardSummary = "Шапка: Тёплая бини · +45 XP",
         rewardSummaryEn = "Hat: Knit Beanie · +45 XP",
         rewardHat = PokemonHat.BEANIE,
+        xpBonus = 45,
         target = 1,
+      ),
+      AchievementDefinition(
+        id = "ach_starter_trio",
+        title = "Стартовое трио",
+        titleEn = "Starter Trio",
+        description = "Соберите Бульбазавра (#001), Чармандера (#004) и Сквиртла (#007)",
+        descriptionEn = "Collect Bulbasaur (#001), Charmander (#004), and Squirtle (#007)",
+        rewardSummary = "Токен Особой Версии · +160 XP",
+        rewardSummaryEn = "Special Variant Token · +160 XP",
+        grantsSpecialVariantToken = true,
+        xpBonus = 160,
+        target = 3,
+      ),
+      AchievementDefinition(
+        id = "ach_types_6",
+        title = "Исследователь стихий",
+        titleEn = "Element Explorer",
+        description = "Откройте существ 6 различных стихий (типов)",
+        descriptionEn = "Unlock creatures across 6 different elemental types",
+        rewardSummary = "+140 XP тренера",
+        rewardSummaryEn = "+140 Trainer XP",
+        xpBonus = 140,
+        target = 6,
+      ),
+      AchievementDefinition(
+        id = "ach_types_12",
+        title = "Хранитель стихий",
+        titleEn = "Elemental Master",
+        description = "Откройте существ 12 различных стихий в Бестиарии",
+        descriptionEn = "Unlock creatures across 12 different elemental types",
+        rewardSummary = "Аура Плазма + Токен Особой Версии · +240 XP",
+        rewardSummaryEn = "Plasma Surge Aura + Special Variant Token · +240 XP",
+        rewardAura = PokemonAura.INDIGO_PLASMA,
+        grantsSpecialVariantToken = true,
+        xpBonus = 240,
+        target = 12,
       ),
       AchievementDefinition(
         id = "ach_kanto_10_base",
@@ -338,11 +413,24 @@ object PokeGameCatalog {
         titleEn = "10 Base Forms",
         description = "Откройте 10 базовых (1-й стадии) существ из начала пути",
         descriptionEn = "Unlock 10 Stage-1 base creatures in your collection",
-        rewardSummary = "Особая версия существа на выбор + Золотая и Crimson ауры!",
-        rewardSummaryEn = "Special Variant Token + Gold & Crimson Auras!",
+        rewardSummary = "Особая версия на выбор + Золотая и Crimson ауры · +100 XP",
+        rewardSummaryEn = "Special Variant Token + Gold & Crimson Auras · +100 XP",
         rewardAura = PokemonAura.CHAMPION_GOLD,
         grantsSpecialVariantToken = true,
+        xpBonus = 100,
         target = 10,
+      ),
+      AchievementDefinition(
+        id = "ach_catch_total_25",
+        title = "Опытный ловец",
+        titleEn = "Seasoned Catcher",
+        description = "Совершите 25 поимок диких существ (включая копии)",
+        descriptionEn = "Complete 25 wild catches (duplicates included)",
+        rewardSummary = "Токен Особой Версии · +150 XP",
+        rewardSummaryEn = "Special Variant Token · +150 XP",
+        grantsSpecialVariantToken = true,
+        xpBonus = 150,
+        target = 25,
       ),
       AchievementDefinition(
         id = "ach_first_evo",
@@ -350,11 +438,36 @@ object PokeGameCatalog {
         titleEn = "24-Hour Alchemy",
         description = "Завершите первую 24-часовую эволюцию",
         descriptionEn = "Complete your first 24-hour real-time evolution",
-        rewardSummary = "Шапка: Каска + Аура Плазменный разряд",
-        rewardSummaryEn = "Hat: Hard Hat + Plasma Surge Aura",
+        rewardSummary = "Шапка: Каска + Аура Плазменный разряд · +120 XP",
+        rewardSummaryEn = "Hat: Hard Hat + Plasma Surge Aura · +120 XP",
         rewardHat = PokemonHat.HARD_HAT,
         rewardAura = PokemonAura.INDIGO_PLASMA,
+        xpBonus = 120,
         target = 1,
+      ),
+      AchievementDefinition(
+        id = "ach_evo_5",
+        title = "Мастер метаморфоз",
+        titleEn = "Evolution Master",
+        description = "Откройте 5 эволюционировавших форм (2-й или 3-й стадии)",
+        descriptionEn = "Unlock 5 evolved Stage 2 or Stage 3 forms",
+        rewardSummary = "Токен Особой Версии · +200 XP",
+        rewardSummaryEn = "Special Variant Token · +200 XP",
+        grantsSpecialVariantToken = true,
+        xpBonus = 200,
+        target = 5,
+      ),
+      AchievementDefinition(
+        id = "ach_eevee_trio",
+        title = "Трио эволюций Иви",
+        titleEn = "Eevee Eons Trio",
+        description = "Эволюционируйте Иви во все 3 ветки: Вапореон, Джолтеон, Флареон",
+        descriptionEn = "Evolve Eevee into Vaporeon, Jolteon, and Flareon",
+        rewardSummary = "Аура: Призма Сияние · +300 XP",
+        rewardSummaryEn = "Aura: Prism Spark · +300 XP",
+        rewardAura = PokemonAura.SHINY_PRISM,
+        xpBonus = 300,
+        target = 3,
       ),
       AchievementDefinition(
         id = "ach_screen_off_1h",
@@ -365,7 +478,20 @@ object PokeGameCatalog {
         rewardSummary = "Шапка: Шляпа мага ★ · +120 XP",
         rewardSummaryEn = "Hat: Wizard Hat ★ · +120 XP",
         rewardHat = PokemonHat.WIZARD_HAT,
+        xpBonus = 120,
         target = 60,
+      ),
+      AchievementDefinition(
+        id = "ach_screen_off_3h",
+        title = "Дзен без экрана",
+        titleEn = "Deep Zen Focus",
+        description = "Отложите телефон с выключенным экраном на 180+ минут подряд",
+        descriptionEn = "Leave your phone untouched with screen off for 180+ minutes",
+        rewardSummary = "Токен Особой Версии · +280 XP",
+        rewardSummaryEn = "Special Variant Token · +280 XP",
+        grantsSpecialVariantToken = true,
+        xpBonus = 280,
+        target = 180,
       ),
       AchievementDefinition(
         id = "ach_collect_20",
@@ -376,6 +502,7 @@ object PokeGameCatalog {
         rewardSummary = "Шапка: Зимний колпак · +180 XP",
         rewardSummaryEn = "Hat: Festive Cap · +180 XP",
         rewardHat = PokemonHat.SANTA_HAT,
+        xpBonus = 180,
         target = 20,
       ),
       AchievementDefinition(
@@ -388,7 +515,21 @@ object PokeGameCatalog {
         rewardSummaryEn = "Aura: Prism Spark + Special Variant! · +250 XP",
         rewardAura = PokemonAura.SHINY_PRISM,
         grantsSpecialVariantToken = true,
+        xpBonus = 250,
         target = 35,
+      ),
+      AchievementDefinition(
+        id = "ach_collect_75",
+        title = "Половина Бестиария",
+        titleEn = "Halfway Legend",
+        description = "Соберите 75 уникальных существ в своей коллекции",
+        descriptionEn = "Collect 75 unique creatures in your Bestiary",
+        rewardSummary = "Золотая аура + Токен Особой Версии · +400 XP",
+        rewardSummaryEn = "Champion Gold Aura + Special Variant Token · +400 XP",
+        rewardAura = PokemonAura.CHAMPION_GOLD,
+        grantsSpecialVariantToken = true,
+        xpBonus = 400,
+        target = 75,
       ),
       AchievementDefinition(
         id = "ach_rare_hunt",
@@ -396,9 +537,10 @@ object PokeGameCatalog {
         titleEn = "Legend Seeker",
         description = "Поймайте Эпическое или Легендарное существо",
         descriptionEn = "Catch an Epic or Legendary creature",
-        rewardSummary = "Токен Особой Версии + 250 XP",
-        rewardSummaryEn = "Special Variant Token + 250 XP",
+        rewardSummary = "Токен Особой Версии · +250 XP",
+        rewardSummaryEn = "Special Variant Token · +250 XP",
         grantsSpecialVariantToken = true,
+        xpBonus = 250,
         target = 1,
       ),
       AchievementDefinition(
@@ -407,12 +549,26 @@ object PokeGameCatalog {
         titleEn = "Level 99 Legend",
         description = "Прокачайте компаньона до 99 уровня (время на скринсейвере и тапы)",
         descriptionEn = "Level any partner up to Lv.99 (screensaver time + widget taps)",
-        rewardSummary = "Шапка: Корона Лиги + Особая версия Lv.99!",
-        rewardSummaryEn = "Hat: Trainer Crown + Lv.99 Special Variant!",
+        rewardSummary = "Шапка: Корона Лиги + Особая версия Lv.99! · +500 XP",
+        rewardSummaryEn = "Hat: Trainer Crown + Lv.99 Special Variant! · +500 XP",
         rewardHat = PokemonHat.CROWN,
         rewardAura = PokemonAura.CHAMPION_GOLD,
         grantsSpecialVariantToken = false,
+        xpBonus = 500,
         target = MAX_POKEMON_LEVEL,
+      ),
+      AchievementDefinition(
+        id = "ach_collect_151",
+        title = "Абсолютный чемпион",
+        titleEn = "Complete 151 Bestiary",
+        description = "Соберите всю коллекцию из 151 уникального существа!",
+        descriptionEn = "Collect all 151 unique creatures in the Bestiary!",
+        rewardSummary = "Корона Лиги + Особая версия · +1000 XP",
+        rewardSummaryEn = "Trainer Crown + Special Variant Token · +1000 XP",
+        rewardHat = PokemonHat.CROWN,
+        grantsSpecialVariantToken = true,
+        xpBonus = 1000,
+        target = 151,
       ),
     )
 
@@ -463,22 +619,38 @@ object PokeGameCatalog {
     val caughtList = state.caughtEntries.keys.map { findByDex(it) }
     val baseCaughtCount = caughtList.count { it.evolutionStage == 1 }
     val evolvedCount = caughtList.count { it.evolutionStage >= 2 }
+    val distinctTypesCount = caughtList.map { it.type }.distinct().size
+    val starterTrioCount = listOf(1, 4, 7).count { state.caughtEntries.containsKey(it) }
+    val eeveeTrioCount = listOf(134, 135, 136).count { state.caughtEntries.containsKey(it) }
     val epicOrLegendCount = caughtList.count { it.rarity == CreatureRarity.EPIC || it.rarity == CreatureRarity.LEGENDARY }
     val longestMinutes = state.longestScreenOffMs / 60_000L
     val highestPokemonLevel = state.caughtEntries.values.maxOfOrNull { it.level } ?: 1
+    val wildCatches = (state.totalCaught - 1).coerceAtLeast(0)
 
     return when (ach.id) {
-      "ach_first_catch" -> (state.totalCaught - 1).coerceAtLeast(0).coerceAtMost(ach.target)
+      "ach_first_catch" -> wildCatches.coerceAtMost(ach.target)
       "ach_widget_tap" -> state.totalWidgetTaps.coerceAtMost(ach.target)
+      "ach_tap_50" -> state.totalWidgetTaps.coerceAtMost(ach.target)
+      "ach_tap_250" -> state.totalWidgetTaps.coerceAtMost(ach.target)
       "ach_music_dance" -> state.musicDanceSeenCount.coerceAtMost(ach.target)
+      "ach_music_15" -> state.musicDanceSeenCount.coerceAtMost(ach.target)
       "ach_weather_cozy" -> state.weatherReactionSeenCount.coerceAtMost(ach.target)
+      "ach_starter_trio" -> starterTrioCount.coerceAtMost(ach.target)
+      "ach_types_6" -> distinctTypesCount.coerceAtMost(ach.target)
+      "ach_types_12" -> distinctTypesCount.coerceAtMost(ach.target)
       "ach_kanto_10_base" -> baseCaughtCount.coerceAtMost(ach.target)
+      "ach_catch_total_25" -> wildCatches.coerceAtMost(ach.target)
       "ach_first_evo" -> evolvedCount.coerceAtMost(ach.target)
+      "ach_evo_5" -> evolvedCount.coerceAtMost(ach.target)
+      "ach_eevee_trio" -> eeveeTrioCount.coerceAtMost(ach.target)
       "ach_screen_off_1h" -> longestMinutes.toInt().coerceAtMost(ach.target)
+      "ach_screen_off_3h" -> longestMinutes.toInt().coerceAtMost(ach.target)
       "ach_collect_20" -> state.caughtEntries.size.coerceAtMost(ach.target)
       "ach_collect_35" -> state.caughtEntries.size.coerceAtMost(ach.target)
+      "ach_collect_75" -> state.caughtEntries.size.coerceAtMost(ach.target)
       "ach_rare_hunt" -> epicOrLegendCount.coerceAtMost(ach.target)
       "ach_max_level_99" -> highestPokemonLevel.coerceAtMost(ach.target)
+      "ach_collect_151" -> state.caughtEntries.size.coerceAtMost(ach.target)
       else -> 0
     }
   }
@@ -618,7 +790,7 @@ object PokeGameCatalog {
       if (ach.grantsSpecialVariantToken) {
         newTokens += 1
       }
-      xpEarned += 60
+      xpEarned += ach.xpBonus
       val titlePrefix = if (lang == AppLanguage.RU) "Достижение:" else "Achievement:"
       val rewardPrefix = if (lang == AppLanguage.RU) "Награда:" else "Reward:"
       newNotifications.add(

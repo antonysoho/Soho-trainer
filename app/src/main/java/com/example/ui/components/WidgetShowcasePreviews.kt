@@ -235,6 +235,7 @@ fun MusicAndWeatherBentoRow(
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.SpaceBetween,
         ) {
+          val needsTrackAccess = music.isPlaying && !music.hasKnownTrack && !music.hasTrackAccess
           Column(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenPlayer),
             horizontalAlignment = Alignment.Start,
@@ -252,6 +253,18 @@ fun MusicAndWeatherBentoRow(
               style = MaterialTheme.typography.titleSmall,
               color = Color(0xFFF5F5F7),
               fontWeight = FontWeight.SemiBold,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              text =
+                if (needsTrackAccess) {
+                  if (strings.lang == AppLanguage.RU) "Вкл. названия →" else "Enable titles →"
+                } else {
+                  music.artistName
+                },
+              style = MaterialTheme.typography.labelSmall,
+              color = if (needsTrackAccess) AppleGold else Color(0xFF8E9099),
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )

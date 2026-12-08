@@ -133,7 +133,7 @@ class ExampleUnitTest {
 
     val applied = PokeGameCatalog.applySpecialAuraToPokemon(state, dexNumber = 25, aura = PokemonAura.CHAMPION_GOLD).getOrThrow()
     assertEquals(PokemonAura.CHAMPION_GOLD, applied.caughtEntries[25]?.specialAura)
-    assertEquals(0, applied.pendingSpecialVariantTokens)
+    assertEquals(state.pendingSpecialVariantTokens - 1, applied.pendingSpecialVariantTokens)
 
     val hatted = PokeGameCatalog.equipHat(applied, PokemonHat.CLOWN_HAT)
     assertEquals(PokemonHat.CLOWN_HAT, hatted.equippedHat)

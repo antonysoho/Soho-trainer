@@ -54,7 +54,7 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   private val _batteryStatus = MutableStateFlow(batteryReader.readPhoneBattery())
   val batteryStatus: StateFlow<PhoneBatteryStatus> = _batteryStatus.asStateFlow()
 
-  private val _musicSnapshot = MutableStateFlow(MusicPlayerHelper.readSnapshot(appContext))
+  private val _musicSnapshot = MutableStateFlow(MusicPlayerHelper.readSnapshot(appContext, pokeState.value.language))
   val musicSnapshot: StateFlow<MusicSnapshot> = _musicSnapshot.asStateFlow()
 
   private val _clockTickMillis = MutableStateFlow(System.currentTimeMillis())
@@ -95,19 +95,20 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   init {
     refreshAll()
     viewModelScope.launch {
-      var prevMusicPlaying = _musicSnapshot.value.isPlaying
+      var prevMusicSnap = _musicSnapshot.value
       var ticks = 0
       while (true) {
         delay(1_500L)
         ticks += 1
         _clockTickMillis.value = System.currentTimeMillis()
         _batteryStatus.value = batteryReader.readPhoneBattery()
-        val snap = MusicPlayerHelper.readSnapshot(appContext)
+        val snap = MusicPlayerHelper.readSnapshot(appContext, pokeState.value.language)
         _musicSnapshot.value = snap
 
-        if (snap.isPlaying != prevMusicPlaying) {
-          prevMusicPlaying = snap.isPlaying
-          if (snap.isPlaying) {
+        if (snap.isPlaying != prevMusicSnap.isPlaying || snap.trackTitle != prevMusicSnap.trackTitle) {
+          val startedPlaying = snap.isPlaying && !prevMusicSnap.isPlaying
+          prevMusicSnap = snap
+          if (startedPlaying) {
             val before = repository.getPokeGameState()
             val after =
               repository.updatePokeGame { cur ->
@@ -151,7 +152,7 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
 
   fun refreshAll() {
     _batteryStatus.value = batteryReader.readPhoneBattery()
-    _musicSnapshot.value = MusicPlayerHelper.readSnapshot(appContext)
+    _musicSnapshot.value = MusicPlayerHelper.readSnapshot(appContext, pokeState.value.language)
     _clockTickMillis.value = System.currentTimeMillis()
     reconcileEvolutionsAndSpawns()
     refreshWeather(silent = true)
@@ -414,14 +415,19 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
   }
 
   fun openMusicPlayerApp() {
-    MusicPlayerHelper.openSystemMusicApp(appContext)
+    val snap = _musicSnapshot.value
+    if (snap.isPlaying && !snap.hasKnownTrack && !snap.hasTrackAccess) {
+      MusicPlayerHelper.openTrackAccessSettings(appContext)
+    } else {
+      MusicPlayerHelper.openSystemMusicApp(appContext)
+    }
   }
 
   private fun sendMediaCommandAndRefresh(keyCode: Int) {
     viewModelScope.launch {
       MusicPlayerHelper.sendMediaKey(appContext, keyCode)
       delay(260L)
-      _musicSnapshot.value = MusicPlayerHelper.readSnapshot(appContext)
+      _musicSnapshot.value = MusicPlayerHelper.readSnapshot(appContext, pokeState.value.language)
       _clockTickMillis.value = System.currentTimeMillis()
       WidgetUpdateCoordinator.updateAllWidgets(appContext)
     }

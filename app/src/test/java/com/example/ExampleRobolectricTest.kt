@@ -117,4 +117,19 @@ class ExampleRobolectricTest {
     assertEquals(128, badge.width)
     assertEquals(128, badge.height)
   }
+
+  @Test
+  fun `music player helper broadcasts live song title and artist`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    com.example.services.MusicPlayerHelper.updateTrackMetadata(
+      context = context,
+      title = "Lavender Town Synth",
+      artist = "Soho Beats",
+      isPlaying = true,
+    )
+    val snap = com.example.services.MusicPlayerHelper.readSnapshot(context, AppLanguage.RU)
+    assertTrue(snap.hasKnownTrack)
+    assertEquals("Lavender Town Synth", snap.trackTitle)
+    assertEquals("Soho Beats", snap.artistName)
+  }
 }

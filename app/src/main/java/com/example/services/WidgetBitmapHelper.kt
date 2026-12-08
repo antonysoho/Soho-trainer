@@ -182,9 +182,9 @@ object WidgetBitmapHelper {
     aura: PokemonAura = PokemonAura.NONE,
     hat: PokemonHat = PokemonHat.NONE,
     isWild: Boolean = false,
-    frameSizePx: Int = 120,
+    frameSizePx: Int = 96,
   ): List<Bitmap> {
-    val s = frameSizePx.coerceIn(96, 128)
+    val s = frameSizePx.coerceIn(84, 112)
     val radius = s / 2f
     val safeInner = computeSafeInnerRadius(s.toFloat())
     val baseSprite = spriteBitmap ?: renderFallbackSpriteBitmap(pokemon, 128)
@@ -225,7 +225,7 @@ object WidgetBitmapHelper {
       condition.candidateMoods.let { list ->
         if (list.isEmpty()) ScreensaverMood.WALK else list[Random.nextInt(list.size)]
       }
-    val totalFrames = 14
+    val totalFrames = 10
     val clipCircle = Path().apply { addCircle(radius, radius, safeInner, Path.Direction.CW) }
 
     return (0 until totalFrames).map { f ->

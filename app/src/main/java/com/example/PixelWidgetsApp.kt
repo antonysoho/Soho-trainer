@@ -28,8 +28,12 @@ class PixelWidgetsApp : Application(), Configuration.Provider {
     object : BroadcastReceiver() {
       override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        if (action.contains("music", ignoreCase = true) || action.contains("spotify", ignoreCase = true)) {
-          MusicPlayerHelper.updateFromBroadcast(intent)
+        if (action.contains("music", ignoreCase = true) ||
+          action.contains("spotify", ignoreCase = true) ||
+          action.contains("player", ignoreCase = true) ||
+          action.contains("audio", ignoreCase = true)
+        ) {
+          MusicPlayerHelper.updateFromBroadcast(intent, context)
         }
         val pending = goAsync()
         appScope.launch {
@@ -98,6 +102,14 @@ class PixelWidgetsApp : Application(), Configuration.Provider {
         addAction("com.android.music.playstatechanged")
         addAction("com.spotify.music.metadatachanged")
         addAction("com.spotify.music.playbackstatechanged")
+        addAction("com.miui.player.metachanged")
+        addAction("com.miui.player.playstatechanged")
+        addAction("com.samsung.android.app.music.metachanged")
+        addAction("com.samsung.android.app.music.playstatechanged")
+        addAction("ru.yandex.music.action.METADATA_CHANGED")
+        addAction("com.apple.android.music.metachanged")
+        addAction("com.maxmpz.audioplayer.TRACK_CHANGED")
+        addAction("com.vkontakte.android.music.metachanged")
       }
     ContextCompat.registerReceiver(
       this,

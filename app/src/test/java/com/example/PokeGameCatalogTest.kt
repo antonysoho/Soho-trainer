@@ -98,4 +98,34 @@ class PokeGameCatalogTest {
     assertTrue(maxed.unlockedAchievementIds.contains("ach_max_level_99"))
     assertTrue(maxed.notifications.any { it.kind == "ACHIEVEMENT" && it.dexNumber == 1 })
   }
+
+  @Test
+  fun expandedAchievementsCatalog_hasUniqueIds_andUnlocksDiverseMilestones() {
+    val ids = PokeGameCatalog.achievementsCatalog.map { it.id }
+    assertTrue("Expected at least 20 achievements", ids.size >= 20)
+    assertEquals("Achievement IDs must be unique", ids.size, ids.distinct().size)
+
+    // Trigger Starter Trio (#1, #4, #7) + 50 taps + Eevee Trio (#134, #135, #136) + 6 types
+    val caught =
+      listOf(1, 4, 7, 25, 134, 135, 136, 144, 150).associateWith { dex ->
+        com.example.data.model.CaughtPokemonEntry(dexNumber = dex, caughtCount = 1)
+      }
+    val state =
+      PokeGameState(
+        caughtEntries = caught,
+        totalCaught = 9,
+        totalWidgetTaps = 55,
+        longestScreenOffMs = 185L * 60_000L,
+      )
+    val evaluated = PokeGameCatalog.evaluateAchievements(state, nowMillis = 500_000L)
+
+    assertTrue(evaluated.unlockedAchievementIds.contains("ach_starter_trio"))
+    assertTrue(evaluated.unlockedAchievementIds.contains("ach_eevee_trio"))
+    assertTrue(evaluated.unlockedAchievementIds.contains("ach_tap_50"))
+    assertTrue(evaluated.unlockedAchievementIds.contains("ach_types_6"))
+    assertTrue(evaluated.unlockedAchievementIds.contains("ach_screen_off_3h"))
+    assertTrue(evaluated.unlockedAchievementIds.contains("ach_rare_hunt"))
+    assertTrue(evaluated.unlockedAuras.contains(com.example.data.model.PokemonAura.SHINY_PRISM))
+    assertTrue(evaluated.pendingSpecialVariantTokens >= 3)
+  }
 }

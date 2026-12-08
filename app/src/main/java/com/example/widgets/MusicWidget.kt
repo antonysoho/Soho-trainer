@@ -36,6 +36,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.example.data.local.WidgetSuiteRepository
+import com.example.data.model.AppLanguage
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokemonAura
 import com.example.services.MusicPlayerHelper
@@ -49,6 +50,7 @@ class MusicWidgetReceiver : GlanceAppWidgetReceiver() {
 
 private val KEY_MEDIA_CODE = ActionParameters.Key<Int>("media_key_code")
 private val KEY_OPEN_PLAYER = ActionParameters.Key<Boolean>("open_player")
+private val KEY_OPEN_TRACK_ACCESS = ActionParameters.Key<Boolean>("open_track_access")
 
 class MusicWidgetControlAction : ActionCallback {
   override suspend fun onAction(
@@ -56,13 +58,17 @@ class MusicWidgetControlAction : ActionCallback {
     glanceId: GlanceId,
     parameters: ActionParameters,
   ) {
+    if (parameters[KEY_OPEN_TRACK_ACCESS] == true) {
+      MusicPlayerHelper.openTrackAccessSettings(context)
+      return
+    }
     if (parameters[KEY_OPEN_PLAYER] == true) {
       MusicPlayerHelper.openSystemMusicApp(context)
       return
     }
     val code = parameters[KEY_MEDIA_CODE] ?: KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
     MusicPlayerHelper.sendMediaKey(context, code)
-    delay(250L)
+    delay(280L)
     WidgetUpdateCoordinator.updateAllWidgets(context)
   }
 }
@@ -72,7 +78,8 @@ class MusicWidget : GlanceAppWidget() {
     val repo = WidgetSuiteRepository(context)
     val spriteService = PokemonSpriteService(context)
     val state = repo.updatePokeGame { PokeGameCatalog.syncScreensaverProgress(it) }
-    val music = MusicPlayerHelper.readSnapshot(context)
+    val lang = state.language
+    val music = MusicPlayerHelper.readSnapshot(context, lang)
 
     val dex = state.screensaverDexNumber
     val poke = PokeGameCatalog.findByDex(dex)
@@ -105,10 +112,17 @@ class MusicWidget : GlanceAppWidget() {
             modifier = GlanceModifier.fillMaxSize(),
             verticalAlignment = Alignment.Vertical.CenterVertically,
           ) {
-            val lang = state.language
             val pokeName = poke.displayName(lang)
+            val needsTrackAccess = music.isPlaying && !music.hasKnownTrack && !music.hasTrackAccess
+            val headerClickAction =
+              if (needsTrackAccess) {
+                actionRunCallback<MusicWidgetControlAction>(actionParametersOf(KEY_OPEN_TRACK_ACCESS to true))
+              } else {
+                actionRunCallback<MusicWidgetControlAction>(actionParametersOf(KEY_OPEN_PLAYER to true))
+              }
+
             Row(
-              modifier = GlanceModifier.fillMaxWidth().clickable(actionRunCallback<MusicWidgetControlAction>(actionParametersOf(KEY_OPEN_PLAYER to true))),
+              modifier = GlanceModifier.fillMaxWidth().clickable(headerClickAction),
               verticalAlignment = Alignment.Vertical.CenterVertically,
             ) {
               Image(
@@ -119,7 +133,12 @@ class MusicWidget : GlanceAppWidget() {
               Spacer(modifier = GlanceModifier.width(10.dp))
               Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
-                  text = if (music.isPlaying) (if (lang == com.example.data.model.AppLanguage.RU) "♪ ИГРАЕТ" else "♪ NOW PLAYING") else "SOHO MUSIC",
+                  text =
+                    when {
+                      music.isPlaying && lang == AppLanguage.RU -> "♪ $pokeName танцует"
+                      music.isPlaying -> "♪ $pokeName dancing"
+                      else -> "SOHO MUSIC"
+                    },
                   maxLines = 1,
                   style = TextStyle(
                     color = ColorProvider(if (music.isPlaying) Color(0xFF22D3EE) else Color(0xFF9A9CA2)),
@@ -138,14 +157,14 @@ class MusicWidget : GlanceAppWidget() {
                 )
                 Text(
                   text =
-                    if (music.isPlaying) {
-                      if (lang == com.example.data.model.AppLanguage.RU) "$pokeName танцует ♪" else "$pokeName is dancing ♪"
+                    if (needsTrackAccess) {
+                      if (lang == AppLanguage.RU) "Разрешить названия →" else "Enable track names →"
                     } else {
                       music.artistName
                     },
                   maxLines = 1,
                   style = TextStyle(
-                    color = ColorProvider(Color(0xFFA1A1AA)),
+                    color = ColorProvider(if (needsTrackAccess) Color(0xFFFBBF24) else Color(0xFFA1A1AA)),
                     fontSize = 11.sp,
                   ),
                 )

@@ -243,6 +243,7 @@ data class AchievementDefinition(
   val rewardHat: PokemonHat? = null,
   val rewardAura: PokemonAura? = null,
   val grantsSpecialVariantToken: Boolean = false,
+  val xpBonus: Int = 60,
   val target: Int,
 ) {
   fun localizedTitle(lang: AppLanguage): String = if (lang == AppLanguage.RU) title else titleEn

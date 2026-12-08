@@ -57,13 +57,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest Soho-trainer.apk --clobber
-            gh release edit latest \
-              --title "Soho trainer v2.0 — Download APK" \
-              --notes-file .github/RELEASE_NOTES.md
+          VERSION=$(grep -m1 'versionName = "' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Soho-trainer.apk --clobber
+            gh release edit "$TAG" \
+              --title "Soho trainer ${TAG} — Download APK" \
+              --notes-file .github/RELEASE_NOTES.md \
+              --latest
           else
-            gh release create latest Soho-trainer.apk \
-              --title "Soho trainer v2.0 — Download APK" \
-              --notes-file .github/RELEASE_NOTES.md
+            gh release create "$TAG" Soho-trainer.apk \
+              --title "Soho trainer ${TAG} — Download APK" \
+              --notes-file .github/RELEASE_NOTES.md \
+              --latest
           fi
