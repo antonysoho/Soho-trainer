@@ -332,11 +332,11 @@ fun CircularPokemonStage(
         .testTag("circular_poke_widget_stage"),
     contentAlignment = Alignment.Center,
   ) {
-    // 1. Strict inner clipped stage (77% diameter -> completely inside battery charge halo)
+    // 1. Strict inner clipped stage (81% diameter -> completely inside battery charge halo)
     Box(
       modifier =
         Modifier
-          .fillMaxSize(0.77f)
+          .fillMaxSize(0.81f)
           .clip(CircleShape),
       contentAlignment = Alignment.Center,
     ) {
@@ -465,9 +465,9 @@ fun CircularPokemonStage(
         }
       }
 
-      // Slightly smaller companion box so head + hats stay well inside ring clearance
-      val boxFraction = if (!isWild && hat != PokemonHat.NONE) 0.68f else 0.72f
-      val hatShiftY = if (!isWild && hat != PokemonHat.NONE) 5f * density else 0f
+      // Crisp scaled companion box so head + hats stay well inside ring clearance
+      val boxFraction = if (!isWild && hat != PokemonHat.NONE) 0.73f else 0.78f
+      val hatShiftY = if (!isWild && hat != PokemonHat.NONE) 4f * density else 0f
       Box(
         modifier =
           Modifier

@@ -738,8 +738,8 @@ private fun BestiaryDetailBottomSheet(
 
         val availableAuras = state.unlockedAuras.filter { it != PokemonAura.NONE }
         val canApplyAura =
-          availableAuras.isNotEmpty() &&
-            (pokeProg.isMaxLevel || state.pendingSpecialVariantTokens > 0 || entry.specialAura != PokemonAura.NONE)
+          (availableAuras.isNotEmpty() && (pokeProg.isMaxLevel || state.pendingSpecialVariantTokens > 0)) ||
+            entry.specialAura != PokemonAura.NONE
         if (canApplyAura) {
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -760,6 +760,16 @@ private fun BestiaryDetailBottomSheet(
               modifier = Modifier.horizontalScroll(rememberScrollState()),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+              if (entry.specialAura != PokemonAura.NONE) {
+                FilterChip(
+                  selected = false,
+                  onClick = { onApplyAura(PokemonAura.NONE) },
+                  leadingIcon = {
+                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                  },
+                  label = { Text(PokemonAura.NONE.localizedLabel(strings.lang)) },
+                )
+              }
               availableAuras.forEach { aura ->
                 FilterChip(
                   selected = entry.specialAura == aura,
@@ -788,13 +798,31 @@ private fun BestiaryDetailBottomSheet(
               }
             }
           }
+          val levelMet = pokeProg.level >= PokeGameCatalog.EVOLUTION_MIN_LEVEL
+          val anotherActive = state.activeEvolutions.isNotEmpty()
+          val canEvolve = levelMet && !anotherActive
           OutlinedButton(
             onClick = { onStartEvolution(selectedBranch) },
+            enabled = canEvolve,
             modifier = Modifier.fillMaxWidth().testTag("sheet_start_evo_btn"),
           ) {
             Icon(Icons.Rounded.Science, contentDescription = null)
             Spacer(modifier = Modifier.width(6.dp))
-            Text(strings.evolveTo24hFormat.format(PokeGameCatalog.findByDex(selectedBranch).displayName(strings.lang)))
+            Text(
+              text =
+                when {
+                  !levelMet -> strings.evoBlockedLevelFormat.format(PokeGameCatalog.EVOLUTION_MIN_LEVEL, pokeProg.level)
+                  anotherActive -> strings.evoBlockedActive
+                  else -> strings.evolveTo24hFormat.format(PokeGameCatalog.findByDex(selectedBranch).displayName(strings.lang))
+                }
+            )
+          }
+          if (!levelMet) {
+            Text(
+              text = strings.evoHowItWorksNote.format(PokeGameCatalog.EVOLUTION_MIN_LEVEL),
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
         }
       } else {

@@ -27,8 +27,9 @@ object PokeGameCatalog {
   const val MAX_SPAWN_INTERVAL_MS = 150L * 60L * 1000L
   const val TAP_REACTION_DURATION_MS = 5_000L
 
-  // 24 real hours required for evolution
+  // 24 real hours & Lv.50+ required for evolution (1 active at a time)
   const val EVOLUTION_DURATION_MS = 24L * 60L * 60L * 1000L
+  const val EVOLUTION_MIN_LEVEL = 50
 
   // Pokémon Leveling (Lv.1 -> Lv.99 takes ~7 days on screensaver, accelerated by taps)
   const val MAX_POKEMON_LEVEL = 99
@@ -318,8 +319,9 @@ object PokeGameCatalog {
         titleEn = "Best Friends",
         description = "Поприветствуйте напарника на виджете 50 раз",
         descriptionEn = "Tap your companion widget 50 times",
-        rewardSummary = "Токен Особой Версии · +120 XP",
-        rewardSummaryEn = "Special Variant Token · +120 XP",
+        rewardSummary = "Шапка: Берет художника + Токен Особой Версии · +120 XP",
+        rewardSummaryEn = "Hat: Studio Beret + Special Variant Token · +120 XP",
+        rewardHat = PokemonHat.BERET,
         grantsSpecialVariantToken = true,
         xpBonus = 120,
         target = 50,
@@ -377,8 +379,9 @@ object PokeGameCatalog {
         titleEn = "Starter Trio",
         description = "Соберите Бульбазавра (#001), Чармандера (#004) и Сквиртла (#007)",
         descriptionEn = "Collect Bulbasaur (#001), Charmander (#004), and Squirtle (#007)",
-        rewardSummary = "Токен Особой Версии · +160 XP",
-        rewardSummaryEn = "Special Variant Token · +160 XP",
+        rewardSummary = "Шапка: Праздничный колпак + Токен · +160 XP",
+        rewardSummaryEn = "Hat: Party Cone + Special Token · +160 XP",
+        rewardHat = PokemonHat.PARTY_HAT,
         grantsSpecialVariantToken = true,
         xpBonus = 160,
         target = 3,
@@ -389,8 +392,9 @@ object PokeGameCatalog {
         titleEn = "Element Explorer",
         description = "Откройте существ 6 различных стихий (типов)",
         descriptionEn = "Unlock creatures across 6 different elemental types",
-        rewardSummary = "+140 XP тренера",
-        rewardSummaryEn = "+140 Trainer XP",
+        rewardSummary = "Шапка: Пиратская треуголка · +140 XP",
+        rewardSummaryEn = "Hat: Corsair Tricorne · +140 XP",
+        rewardHat = PokemonHat.PIRATE_HAT,
         xpBonus = 140,
         target = 6,
       ),
@@ -426,8 +430,9 @@ object PokeGameCatalog {
         titleEn = "Seasoned Catcher",
         description = "Совершите 25 поимок диких существ (включая копии)",
         descriptionEn = "Complete 25 wild catches (duplicates included)",
-        rewardSummary = "Токен Особой Версии · +150 XP",
-        rewardSummaryEn = "Special Variant Token · +150 XP",
+        rewardSummary = "Шапка: Ковбойская шляпа + Токен · +150 XP",
+        rewardSummaryEn = "Hat: Cowboy Hat + Special Token · +150 XP",
+        rewardHat = PokemonHat.COWBOY_HAT,
         grantsSpecialVariantToken = true,
         xpBonus = 150,
         target = 25,
@@ -451,8 +456,9 @@ object PokeGameCatalog {
         titleEn = "Evolution Master",
         description = "Откройте 5 эволюционировавших форм (2-й или 3-й стадии)",
         descriptionEn = "Unlock 5 evolved Stage 2 or Stage 3 forms",
-        rewardSummary = "Токен Особой Версии · +200 XP",
-        rewardSummaryEn = "Special Variant Token · +200 XP",
+        rewardSummary = "Шапка: Рогатый шлем + Токен · +200 XP",
+        rewardSummaryEn = "Hat: Viking Helm + Special Token · +200 XP",
+        rewardHat = PokemonHat.VIKING_HELM,
         grantsSpecialVariantToken = true,
         xpBonus = 200,
         target = 5,
@@ -487,8 +493,9 @@ object PokeGameCatalog {
         titleEn = "Deep Zen Focus",
         description = "Отложите телефон с выключенным экраном на 180+ минут подряд",
         descriptionEn = "Leave your phone untouched with screen off for 180+ minutes",
-        rewardSummary = "Токен Особой Версии · +280 XP",
-        rewardSummaryEn = "Special Variant Token · +280 XP",
+        rewardSummary = "Шапка: Ангельский нимб + Токен · +280 XP",
+        rewardSummaryEn = "Hat: Pixel Halo + Special Token · +280 XP",
+        rewardHat = PokemonHat.HALO,
         grantsSpecialVariantToken = true,
         xpBonus = 280,
         target = 180,
@@ -524,8 +531,9 @@ object PokeGameCatalog {
         titleEn = "Halfway Legend",
         description = "Соберите 75 уникальных существ в своей коллекции",
         descriptionEn = "Collect 75 unique creatures in your Bestiary",
-        rewardSummary = "Золотая аура + Токен Особой Версии · +400 XP",
-        rewardSummaryEn = "Champion Gold Aura + Special Variant Token · +400 XP",
+        rewardSummary = "Шапка: Цилиндр + Золотая аура + Токен · +400 XP",
+        rewardSummaryEn = "Hat: Top Hat + Champion Gold Aura + Token · +400 XP",
+        rewardHat = PokemonHat.TOP_HAT,
         rewardAura = PokemonAura.CHAMPION_GOLD,
         grantsSpecialVariantToken = true,
         xpBonus = 400,
@@ -1013,24 +1021,33 @@ object PokeGameCatalog {
     val lang = state.language
     val fromPoke = findByDex(fromDex)
     val name = fromPoke.displayName(lang)
-    if (!state.caughtEntries.containsKey(fromDex)) {
-      return Result.failure(
+    val entry = state.caughtEntries[fromDex]
+      ?: return Result.failure(
         IllegalStateException(if (lang == AppLanguage.RU) "Сначала откройте $name" else "Unlock $name first")
       )
-    }
     if (fromPoke.evolvesToDexes.isEmpty()) {
       return Result.failure(
         IllegalStateException(if (lang == AppLanguage.RU) "$name — финальная форма" else "$name is already final stage")
       )
     }
-    val chosenTarget =
-      if (toDex != null && toDex in fromPoke.evolvesToDexes) toDex else fromPoke.evolvesToDexes.first()
-
-    if (state.activeEvolutions.any { it.fromDex == fromDex || it.toDex == chosenTarget }) {
+    if (state.activeEvolutions.isNotEmpty()) {
       return Result.failure(
-        IllegalStateException(if (lang == AppLanguage.RU) "Эволюция этого существа уже идёт" else "Evolution already active")
+        IllegalStateException(
+          if (lang == AppLanguage.RU) "Одновременно может идти только одна эволюция"
+          else "Only one evolution can run at a time"
+        )
       )
     }
+    if (entry.level < EVOLUTION_MIN_LEVEL) {
+      return Result.failure(
+        IllegalStateException(
+          if (lang == AppLanguage.RU) "Для эволюции нужен $EVOLUTION_MIN_LEVEL уровень (сейчас Ур. ${entry.level})"
+          else "Requires Lv.$EVOLUTION_MIN_LEVEL to evolve (currently Lv.${entry.level})"
+        )
+      )
+    }
+    val chosenTarget =
+      if (toDex != null && toDex in fromPoke.evolvesToDexes) toDex else fromPoke.evolvesToDexes.first()
 
     val task =
       EvolutionTask(
@@ -1040,7 +1057,7 @@ object PokeGameCatalog {
         startedAtMillis = nowMillis,
         completesAtMillis = nowMillis + EVOLUTION_DURATION_MS,
       )
-    return Result.success(state.copy(activeEvolutions = state.activeEvolutions + task))
+    return Result.success(state.copy(activeEvolutions = listOf(task)))
   }
 
   /**
@@ -1065,7 +1082,16 @@ object PokeGameCatalog {
     val lang = state.language
     val entry = state.caughtEntries[dexNumber]
       ?: return Result.failure(IllegalStateException(if (lang == AppLanguage.RU) "Существо ещё не открыто" else "Creature not unlocked yet"))
-    if (aura == PokemonAura.NONE || !state.unlockedAuras.contains(aura)) {
+
+    if (aura == PokemonAura.NONE) {
+      if (entry.specialAura == PokemonAura.NONE) {
+        return Result.success(state)
+      }
+      val clearedEntry = entry.copy(specialAura = PokemonAura.NONE)
+      return Result.success(state.copy(caughtEntries = state.caughtEntries + (dexNumber to clearedEntry)))
+    }
+
+    if (!state.unlockedAuras.contains(aura)) {
       return Result.failure(IllegalStateException(if (lang == AppLanguage.RU) "Эта аура ещё не разблокирована" else "Aura not unlocked yet"))
     }
     val hasMasteredLv99 = entry.level >= MAX_POKEMON_LEVEL

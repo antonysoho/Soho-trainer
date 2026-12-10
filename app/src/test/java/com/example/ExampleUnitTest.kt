@@ -44,7 +44,11 @@ class ExampleUnitTest {
   @Test
   fun evolutionRequires24RealHoursWithoutCandiesAndEmitsNotification() {
     val t0 = 1_700_000_000_000L
-    val initial = PokeGameState(nextSpawnAtMillis = t0 + 99_999_999L)
+    val initial =
+      PokeGameState(
+        nextSpawnAtMillis = t0 + 99_999_999L,
+        caughtEntries = mapOf(1 to CaughtPokemonEntry(dexNumber = 1, level = PokeGameCatalog.EVOLUTION_MIN_LEVEL)),
+      )
     val started = PokeGameCatalog.startEvolution(initial, fromDex = 1, toDex = 2, nowMillis = t0).getOrThrow()
 
     assertEquals(1, started.activeEvolutions.size)
@@ -58,6 +62,31 @@ class ExampleUnitTest {
     assertTrue(after24h.caughtEntries.containsKey(2))
     assertEquals(2, after24h.pendingEvolutionRevealDex)
     assertTrue(after24h.notifications.any { it.kind == "EVOLUTION" && it.dexNumber == 2 })
+  }
+
+  @Test
+  fun evolutionRequiresLevel50AndBlocksParallelEvolutions() {
+    val t0 = 1_700_000_000_000L
+    val lowLevelState =
+      PokeGameState(
+        caughtEntries =
+          mapOf(
+            1 to CaughtPokemonEntry(dexNumber = 1, level = 12),
+            4 to CaughtPokemonEntry(dexNumber = 4, level = 50),
+          )
+      )
+    val deniedLowLevel = PokeGameCatalog.startEvolution(lowLevelState, fromDex = 1, toDex = 2, nowMillis = t0)
+    assertTrue(deniedLowLevel.isFailure)
+
+    val startedFour = PokeGameCatalog.startEvolution(lowLevelState, fromDex = 4, toDex = 5, nowMillis = t0).getOrThrow()
+    assertEquals(1, startedFour.activeEvolutions.size)
+
+    val readyOneState =
+      startedFour.copy(
+        caughtEntries = startedFour.caughtEntries + (1 to CaughtPokemonEntry(dexNumber = 1, level = 55))
+      )
+    val deniedParallel = PokeGameCatalog.startEvolution(readyOneState, fromDex = 1, toDex = 2, nowMillis = t0 + 1000L)
+    assertTrue(deniedParallel.isFailure)
   }
 
   @Test
@@ -135,8 +164,12 @@ class ExampleUnitTest {
     assertEquals(PokemonAura.CHAMPION_GOLD, applied.caughtEntries[25]?.specialAura)
     assertEquals(state.pendingSpecialVariantTokens - 1, applied.pendingSpecialVariantTokens)
 
-    val hatted = PokeGameCatalog.equipHat(applied, PokemonHat.CLOWN_HAT)
+    val cleared = PokeGameCatalog.applySpecialAuraToPokemon(applied, dexNumber = 25, aura = PokemonAura.NONE).getOrThrow()
+    assertEquals(PokemonAura.NONE, cleared.caughtEntries[25]?.specialAura)
+
+    val hatted = PokeGameCatalog.equipHat(cleared, PokemonHat.CLOWN_HAT)
     assertEquals(PokemonHat.CLOWN_HAT, hatted.equippedHat)
+    assertTrue(PokemonHat.entries.size >= 16)
   }
 
   @Test

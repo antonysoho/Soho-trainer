@@ -29,9 +29,9 @@ object WidgetBitmapHelper {
    * sprites, hats, or weather particles ever intersect or overflow the ring.
    */
   fun computeSafeInnerRadius(sizePx: Float): Float {
-    val strokeW = (sizePx * 0.038f).coerceAtLeast(4f)
-    val inset = strokeW * 1.35f
-    return ((sizePx / 2f) - inset - strokeW * 1.60f).coerceAtLeast(sizePx * 0.34f)
+    val strokeW = (sizePx * 0.032f).coerceAtLeast(3.2f)
+    val inset = strokeW * 0.85f
+    return ((sizePx / 2f) - inset - strokeW * 1.15f).coerceAtLeast(sizePx * 0.36f)
   }
 
   /**
@@ -66,16 +66,16 @@ object WidgetBitmapHelper {
   }
 
   /**
-   * Renders the razor-sharp 220x220 RGB_565 static circular backdrop + radial spotlight +
+   * Renders the razor-sharp RGB_565 static circular backdrop + radial spotlight +
    * time sky + outer battery progress ring once, keeping sky stars/moon strictly inside safe bounds.
    */
   fun renderStaticBackdropAndRing(
     habitat: HabitatTheme,
     condition: PokemonConditionSnapshot,
     isWild: Boolean,
-    sizePx: Int = 220,
+    sizePx: Int = 160,
   ): Bitmap {
-    val s = sizePx.coerceIn(160, 256)
+    val s = sizePx.coerceIn(140, 256)
     val radius = s / 2f
     val safeInner = computeSafeInnerRadius(s.toFloat())
     val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.RGB_565)
@@ -171,8 +171,8 @@ object WidgetBitmapHelper {
   }
 
   /**
-   * Renders 14 transparent ARGB_8888 foreground frames strictly clipped inside [computeSafeInnerRadius],
-   * keeping the pixel companion slightly smaller so hats, aura, and weather particles never overlap the ring.
+   * Renders 8 transparent ARGB_8888 foreground frames strictly clipped inside [computeSafeInnerRadius],
+   * enlarging the pixel companion for crisp 1x1 visibility while keeping hats, smoke aura, and particles inside the ring.
    */
   fun renderCircularPokemonFrames(
     pokemon: Gen1Pokemon,
@@ -182,9 +182,9 @@ object WidgetBitmapHelper {
     aura: PokemonAura = PokemonAura.NONE,
     hat: PokemonHat = PokemonHat.NONE,
     isWild: Boolean = false,
-    frameSizePx: Int = 96,
+    frameSizePx: Int = 84,
   ): List<Bitmap> {
-    val s = frameSizePx.coerceIn(84, 112)
+    val s = frameSizePx.coerceIn(72, 112)
     val radius = s / 2f
     val safeInner = computeSafeInnerRadius(s.toFloat())
     val baseSprite = spriteBitmap ?: renderFallbackSpriteBitmap(pokemon, 128)
@@ -225,7 +225,7 @@ object WidgetBitmapHelper {
       condition.candidateMoods.let { list ->
         if (list.isEmpty()) ScreensaverMood.WALK else list[Random.nextInt(list.size)]
       }
-    val totalFrames = 10
+    val totalFrames = 8
     val clipCircle = Path().apply { addCircle(radius, radius, safeInner, Path.Direction.CW) }
 
     return (0 until totalFrames).map { f ->
@@ -419,18 +419,18 @@ object WidgetBitmapHelper {
         shadowPaint,
       )
 
-      // Slightly smaller crisp sprite + Aura + Individualized Pixel Hat comfortably inside the ring
+      // Crisp enlarged sprite + Smoke Aura + Individualized Pixel Hat comfortably inside the ring
       canvas.save()
       val hasHat = !isWild && hat != PokemonHat.NONE
       val cx = radius + dx
-      val cy = (if (hasHat) s * 0.565f else s * 0.535f) + dy
+      val cy = (if (hasHat) s * 0.56f else s * 0.525f) + dy
       canvas.translate(cx, cy)
       canvas.rotate(rotDeg)
       canvas.scale(scaleX, scaleY)
 
-      val halfBox = if (hasHat) s * 0.265f else s * 0.295f
+      val halfBox = if (hasHat) s * 0.31f else s * 0.35f
       if (!isWild) {
-        HatAndAuraRenderer.drawPokemonAura(canvas, 0f, 0f, s * 0.31f, aura, t)
+        HatAndAuraRenderer.drawPokemonAura(canvas, 0f, 0f, s * 0.33f, aura, t)
       }
       val drawnSprite = if (showSleepZ > 0) sleepingSprite else baseSprite
       canvas.drawBitmap(drawnSprite, null, RectF(-halfBox, -halfBox, halfBox, halfBox), pixelPaint)
@@ -510,8 +510,8 @@ object WidgetBitmapHelper {
     evolutionReady: Boolean,
     isLightTheme: Boolean,
   ) {
-    val strokeW = (size * 0.038f).coerceAtLeast(4f)
-    val inset = strokeW * 1.35f
+    val strokeW = (size * 0.032f).coerceAtLeast(3.2f)
+    val inset = strokeW * 0.85f
     val arcRect = RectF(inset, inset, size - inset, size - inset)
 
     val trackPaint =
@@ -564,6 +564,159 @@ object WidgetBitmapHelper {
   }
 
   /**
+   * Renders 8 animated transparent frames for Music & Weather Home Screen widgets and in-app previews.
+   */
+  fun renderCompanionBadgeFrames(
+    pokemon: Gen1Pokemon,
+    spriteBitmap: Bitmap?,
+    aura: PokemonAura,
+    hat: PokemonHat,
+    weather: WeatherCondition? = null,
+    isMusicActive: Boolean = false,
+    isSleeping: Boolean = false,
+    sizePx: Int = 72,
+  ): List<Bitmap> {
+    val s = sizePx.coerceIn(64, 144)
+    val baseSprite = spriteBitmap ?: renderFallbackSpriteBitmap(pokemon, s)
+    val drawnSprite =
+      if (isSleeping) PokemonEyeSleepRenderer.createSleepingSpriteBitmap(pokemon, baseSprite)
+      else baseSprite
+    val pixelPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
+    val rainPaint = Paint().apply {
+      color = 0xCC60A5FA.toInt()
+      strokeWidth = (s * 0.022f).coerceAtLeast(1.8f)
+    }
+    val snowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xEEF8FAFC.toInt() }
+    val boltPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFACC15.toInt() }
+    val notePaint1 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFF22D3EE.toInt()
+      textSize = s * 0.17f
+      isFakeBoldText = true
+    }
+    val notePaint2 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFFF472B6.toInt()
+      textSize = s * 0.15f
+      isFakeBoldText = true
+    }
+    val zPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFFFDE68A.toInt()
+      textSize = s * 0.15f
+      isFakeBoldText = true
+    }
+
+    val totalFrames = 8
+    return (0 until totalFrames).map { f ->
+      val t = f / totalFrames.toFloat()
+      val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+      val canvas = Canvas(bmp)
+
+      val dx: Float
+      val dy: Float
+      val rotDeg: Float
+      val scaleX: Float
+      val scaleY: Float
+      when {
+        isMusicActive -> {
+          val beat = abs(sin(t * 4f * PI)).toFloat()
+          val sway = sin(t * 2f * PI).toFloat()
+          dx = sway * s * 0.045f
+          dy = -beat * s * 0.06f
+          rotDeg = sway * 6.5f
+          scaleX = 1.02f - beat * 0.04f
+          scaleY = 0.98f + beat * 0.05f
+        }
+        isSleeping -> {
+          val breath = sin(t * 2f * PI).toFloat()
+          dx = 0f
+          dy = s * 0.025f
+          rotDeg = 0f
+          scaleX = 1.03f + breath * 0.02f
+          scaleY = 0.94f - breath * 0.02f
+        }
+        weather == WeatherCondition.SNOW || weather == WeatherCondition.STORM -> {
+          dx = sin(t * 8f * PI).toFloat() * s * 0.02f
+          dy = -abs(sin(t * 2f * PI)).toFloat() * s * 0.02f
+          rotDeg = 0f
+          scaleX = 0.97f
+          scaleY = 0.98f
+        }
+        else -> {
+          val hop = abs(sin(t * 2f * PI)).toFloat()
+          dx = sin(t * 2f * PI).toFloat() * s * 0.02f
+          dy = -hop * s * 0.045f
+          rotDeg = sin(t * 2f * PI).toFloat() * 3.5f
+          scaleX = 1.01f - hop * 0.02f
+          scaleY = 0.99f + hop * 0.03f
+        }
+      }
+
+      if (aura != PokemonAura.NONE) {
+        HatAndAuraRenderer.drawPokemonAura(canvas, s * 0.5f + dx, s * 0.54f + dy, s * 0.40f, aura, t)
+      }
+
+      canvas.save()
+      canvas.translate(s * 0.5f + dx, s * 0.57f + dy)
+      canvas.rotate(rotDeg)
+      canvas.scale(scaleX, scaleY)
+      val halfBox = if (hat != PokemonHat.NONE) s * 0.34f else s * 0.37f
+      canvas.drawBitmap(drawnSprite, null, RectF(-halfBox, -halfBox, halfBox, halfBox), pixelPaint)
+      if (hat != PokemonHat.NONE) {
+        HatAndAuraRenderer.drawIndividualPixelHat(
+          canvas = canvas,
+          pokemon = pokemon,
+          spriteBitmap = baseSprite,
+          drawBoxHalfSize = halfBox,
+          hat = hat,
+        )
+      }
+      canvas.restore()
+
+      if (isMusicActive) {
+        val rise1 = (f % 4) * s * 0.022f
+        val rise2 = ((f + 2) % 4) * s * 0.022f
+        canvas.drawText("♪", s * 0.07f, s * (0.28f - rise1), notePaint1)
+        canvas.drawText("♫", s * 0.74f, s * (0.26f - rise2), notePaint2)
+      } else if (isSleeping) {
+        val zStep = (f / 3) % 3 + 1
+        val zText = when (zStep) {
+          1 -> "z"
+          2 -> "zZ"
+          else -> "Zzz"
+        }
+        canvas.drawText(zText, s * 0.62f, s * (0.25f - zStep * 0.02f), zPaint)
+      }
+
+      when (weather) {
+        WeatherCondition.RAIN, WeatherCondition.STORM -> {
+          for (i in 0 until 5) {
+            val rx = s * (0.14f + i * 0.17f)
+            val ry = ((s * (0.10f + i * 0.22f) + f * s * 0.12f) % (s * 0.85f))
+            canvas.drawLine(rx, ry, rx - s * 0.045f, ry + s * 0.10f, rainPaint)
+          }
+          if (weather == WeatherCondition.STORM && f % 4 == 0) {
+            drawPixelBolt(canvas, s * 0.80f, s * 0.20f, s * 0.085f, boltPaint)
+          }
+        }
+        WeatherCondition.SNOW -> {
+          for (i in 0 until 6) {
+            val sxPos = s * (0.12f + ((i * 19 + f * 4) % 76) / 100f)
+            val syPos = ((s * (0.08f + i * 0.17f) + f * s * 0.08f) % (s * 0.88f))
+            canvas.drawCircle(sxPos, syPos, s * 0.024f, snowPaint)
+          }
+        }
+        WeatherCondition.CLEAR -> {
+          val pulseSun = 0.88f + 0.14f * sin(t * 2f * PI).toFloat()
+          val sunPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99FFD60A.toInt() }
+          canvas.drawCircle(s * 0.82f, s * 0.18f, s * 0.055f * pulseSun, sunPaint)
+        }
+        else -> Unit
+      }
+
+      bmp
+    }
+  }
+
+  /**
    * Renders a sharp transparent portrait of the active companion for Music & Weather Home Screen widgets.
    */
   fun renderCompanionBadgeBitmap(
@@ -574,71 +727,17 @@ object WidgetBitmapHelper {
     weather: WeatherCondition? = null,
     isMusicActive: Boolean = false,
     sizePx: Int = 128,
-  ): Bitmap {
-    val s = sizePx.coerceIn(72, 160)
-    val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bmp)
-    val baseSprite = spriteBitmap ?: renderFallbackSpriteBitmap(pokemon, s)
-    val pixelPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
-
-    if (aura != PokemonAura.NONE) {
-      HatAndAuraRenderer.drawPokemonAura(canvas, s * 0.5f, s * 0.54f, s * 0.40f, aura, 0.25f)
-    }
-
-    canvas.save()
-    canvas.translate(s * 0.5f, s * 0.57f)
-    val halfBox = if (hat != PokemonHat.NONE) s * 0.34f else s * 0.37f
-    canvas.drawBitmap(baseSprite, null, RectF(-halfBox, -halfBox, halfBox, halfBox), pixelPaint)
-    if (hat != PokemonHat.NONE) {
-      HatAndAuraRenderer.drawIndividualPixelHat(
-        canvas = canvas,
-        pokemon = pokemon,
-        spriteBitmap = baseSprite,
-        drawBoxHalfSize = halfBox,
-        hat = hat,
-      )
-    }
-    canvas.restore()
-
-    if (isMusicActive) {
-      val notePaint1 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF22D3EE.toInt()
-        textSize = s * 0.18f
-        isFakeBoldText = true
-      }
-      val notePaint2 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFF472B6.toInt()
-        textSize = s * 0.16f
-        isFakeBoldText = true
-      }
-      canvas.drawText("♪", s * 0.08f, s * 0.26f, notePaint1)
-      canvas.drawText("♫", s * 0.76f, s * 0.24f, notePaint2)
-    }
-
-    when (weather) {
-      WeatherCondition.RAIN, WeatherCondition.STORM -> {
-        val rainPaint = Paint().apply {
-          color = 0xCC60A5FA.toInt()
-          strokeWidth = (s * 0.02f).coerceAtLeast(2f)
-        }
-        canvas.drawLine(s * 0.22f, s * 0.14f, s * 0.16f, s * 0.26f, rainPaint)
-        canvas.drawLine(s * 0.80f, s * 0.12f, s * 0.74f, s * 0.24f, rainPaint)
-      }
-      WeatherCondition.SNOW -> {
-        val snowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xEEF8FAFC.toInt() }
-        canvas.drawCircle(s * 0.18f, s * 0.20f, s * 0.028f, snowPaint)
-        canvas.drawCircle(s * 0.82f, s * 0.22f, s * 0.026f, snowPaint)
-        canvas.drawCircle(s * 0.86f, s * 0.64f, s * 0.022f, snowPaint)
-      }
-      WeatherCondition.CLEAR -> {
-        val sunPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99FFD60A.toInt() }
-        canvas.drawCircle(s * 0.82f, s * 0.18f, s * 0.055f, sunPaint)
-      }
-      else -> Unit
-    }
-
-    return bmp
-  }
+  ): Bitmap =
+    renderCompanionBadgeFrames(
+      pokemon = pokemon,
+      spriteBitmap = spriteBitmap,
+      aura = aura,
+      hat = hat,
+      weather = weather,
+      isMusicActive = isMusicActive,
+      isSleeping = false,
+      sizePx = sizePx,
+    )[2]
 
   private fun drawPixelHeart(canvas: Canvas, cx: Float, cy: Float, size: Float, paint: Paint) {
     val u = size / 5f

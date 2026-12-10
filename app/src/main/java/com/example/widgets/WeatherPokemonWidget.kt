@@ -1,18 +1,20 @@
 package com.example.widgets
 
 import android.content.Context
+import android.widget.RemoteViews
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
-import androidx.glance.Image
-import androidx.glance.ImageProvider
+import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
@@ -32,13 +34,17 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import com.example.PixelWidgetsApp
+import com.example.R
 import com.example.data.local.WidgetSuiteRepository
+import com.example.data.model.AppLanguage
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokemonAura
 import com.example.data.model.WeatherCondition
 import com.example.services.PokemonSpriteService
 import com.example.services.WeatherService
 import com.example.services.WidgetBitmapHelper
+import java.util.Calendar
 
 class WeatherPokemonWidgetReceiver : GlanceAppWidgetReceiver() {
   override val glanceAppWidget: GlanceAppWidget = WeatherPokemonWidget()
@@ -59,6 +65,9 @@ class WeatherRefreshWidgetAction : ActionCallback {
 }
 
 class WeatherPokemonWidget : GlanceAppWidget() {
+
+  override val sizeMode: SizeMode = SizeMode.Exact
+
   override suspend fun provideGlance(context: Context, id: GlanceId) {
     val repo = WidgetSuiteRepository(context)
     val spriteService = PokemonSpriteService(context)
@@ -69,19 +78,34 @@ class WeatherPokemonWidget : GlanceAppWidget() {
     val entry = state.caughtEntries[dex]
     val aura = entry?.specialAura ?: PokemonAura.NONE
     val lvl = entry?.level ?: 1
-    val spriteBmp = spriteService.ensureSpriteCached(dex)
+    val spriteBmp =
+      kotlinx.coroutines.withTimeoutOrNull(1_600L) {
+        spriteService.ensureSpriteCached(dex)
+      } ?: spriteService.loadCachedSpriteBitmap(dex)
 
     val weather = state.weather
-    val companionBmp =
-      WidgetBitmapHelper.renderCompanionBadgeBitmap(
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val isNight = hour >= 23 || hour < 7
+    val isMusic = PixelWidgetsApp.isDeviceMusicPlaying(context)
+
+    val frames =
+      WidgetBitmapHelper.renderCompanionBadgeFrames(
         pokemon = poke,
         spriteBitmap = spriteBmp,
         aura = aura,
         hat = state.equippedHat,
         weather = weather.condition,
-        isMusicActive = false,
-        sizePx = 140,
+        isMusicActive = isMusic,
+        isSleeping = isNight && !isMusic,
+        sizePx = 76,
       )
+
+    val companionRemoteViews =
+      RemoteViews(context.packageName, R.layout.widget_companion_flipper).apply {
+        FRAME_VIEW_IDS.forEachIndexed { idx, viewId ->
+          setImageViewBitmap(viewId, frames.getOrNull(idx) ?: frames.first())
+        }
+      }
 
     val cardBgColor =
       when (weather.condition) {
@@ -93,6 +117,10 @@ class WeatherPokemonWidget : GlanceAppWidget() {
 
     provideContent {
       GlanceTheme {
+        val widgetSize = LocalSize.current
+        val isCompact = widgetSize.width < 160.dp || widgetSize.height < 115.dp
+        val spriteSize = if (isCompact) 58.dp else 74.dp
+
         Box(
           modifier =
             GlanceModifier
@@ -100,7 +128,7 @@ class WeatherPokemonWidget : GlanceAppWidget() {
               .background(ColorProvider(cardBgColor))
               .cornerRadius(24.dp)
               .clickable(actionRunCallback<WeatherRefreshWidgetAction>())
-              .padding(horizontal = 16.dp, vertical = 12.dp),
+              .padding(horizontal = if (isCompact) 12.dp else 16.dp, vertical = 12.dp),
         ) {
           Row(
             modifier = GlanceModifier.fillMaxSize(),
@@ -108,7 +136,7 @@ class WeatherPokemonWidget : GlanceAppWidget() {
           ) {
             val lang = state.language
             val pokeName = poke.displayName(lang)
-            val lvPrefix = if (lang == com.example.data.model.AppLanguage.RU) "Ур." else "Lv."
+            val lvPrefix = if (lang == AppLanguage.RU) "Ур." else "Lv."
             Column(
               modifier = GlanceModifier.defaultWeight(),
               verticalAlignment = Alignment.Vertical.CenterVertically,
@@ -128,7 +156,7 @@ class WeatherPokemonWidget : GlanceAppWidget() {
                 maxLines = 1,
                 style = TextStyle(
                   color = ColorProvider(Color(0xFFF5F5F7)),
-                  fontSize = 32.sp,
+                  fontSize = if (isCompact) 26.sp else 32.sp,
                   fontWeight = FontWeight.Bold,
                 ),
               )
@@ -152,16 +180,31 @@ class WeatherPokemonWidget : GlanceAppWidget() {
               )
             }
 
-            Spacer(modifier = GlanceModifier.width(8.dp))
+            Spacer(modifier = GlanceModifier.width(6.dp))
 
-            Image(
-              provider = ImageProvider(companionBmp),
-              contentDescription = pokeName,
-              modifier = GlanceModifier.size(76.dp),
-            )
+            Box(modifier = GlanceModifier.size(spriteSize)) {
+              AndroidRemoteViews(
+                remoteViews = companionRemoteViews,
+                modifier = GlanceModifier.fillMaxSize(),
+              )
+            }
           }
         }
       }
     }
+  }
+
+  companion object {
+    private val FRAME_VIEW_IDS =
+      intArrayOf(
+        R.id.comp_frame_0,
+        R.id.comp_frame_1,
+        R.id.comp_frame_2,
+        R.id.comp_frame_3,
+        R.id.comp_frame_4,
+        R.id.comp_frame_5,
+        R.id.comp_frame_6,
+        R.id.comp_frame_7,
+      )
   }
 }

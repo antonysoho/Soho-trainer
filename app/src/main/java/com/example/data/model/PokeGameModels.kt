@@ -87,6 +87,13 @@ enum class PokemonHat(
   HARD_HAT("Строительная каска", "Hard Hat", "Каска", "Helmet", "Ярко-жёлтая защитная каска", "Bright yellow safety helmet"),
   BEANIE("Тёплая бини", "Knit Beanie", "Бини", "Beanie", "Уютная вязаная шапка для прохлады", "Cozy knit pixel beanie"),
   WIZARD_HAT("Шляпа мага ★", "Wizard Hat ★", "Мага", "Wizard", "Звёздная шляпа ночного охотника", "Starry midnight wizard hat"),
+  BERET("Берет художника", "Studio Beret", "Берет", "Beret", "Творческий берет для тёплых дней", "Artistic pixel studio beret"),
+  PARTY_HAT("Праздничный колпак", "Party Cone", "Колпак+", "Party", "Яркий конус с конфетти", "Festive striped party cone"),
+  COWBOY_HAT("Ковбойская шляпа", "Cowboy Hat", "Ковбой", "Cowboy", "Широкополая шляпа следопыта", "Wide-brim frontier cowboy hat"),
+  PIRATE_HAT("Пиратская треуголка", "Corsair Tricorne", "Пират", "Pirate", "Треуголка морского искателя", "Adventurer tricorne hat"),
+  VIKING_HELM("Рогатый шлем", "Viking Helm", "Шлем", "Viking", "Железный шлем с пиксельными рогами", "Forged pixel helm with horns"),
+  HALO("Ангельский нимб", "Pixel Halo", "Нимб", "Halo", "Сияющий парящий золотой нимб", "Floating golden pixel halo"),
+  TOP_HAT("Цилиндр джентльмена", "Top Hat", "Цилиндр", "Top Hat", "Высокий строгий цилиндр Сохо", "Classic tall Soho top hat"),
   CROWN("Корона Лиги", "Trainer Crown", "Корона", "Crown", "Золотая корона чемпиона 99 уровня", "Golden Lv.99 champion crown");
 
   fun localizedLabel(lang: AppLanguage): String = if (lang == AppLanguage.RU) label else labelEn
@@ -103,11 +110,11 @@ enum class PokemonAura(
   val primaryHex: Long,
   val secondaryHex: Long,
 ) {
-  NONE("Обычная", "Standard", "Стандартное отображение без ауры", "Standard look without aura", 0x00000000L, 0x00000000L),
-  CHAMPION_GOLD("Золотая аура", "Champion Gold", "Сияющее золотое кольцо Чемпиона и звёздочки", "Radiant gold champion ring and stars", 0xFFFBBF24L, 0xFFFEF08AL),
-  SOHO_CRIMSON("Аура Сохо Crimson", "Soho Crimson", "Пульсирующий красный контур в стиле Nothing", "Pulsing crimson studio aura", 0xFFD71921L, 0xFFFF6B73L),
-  SHINY_PRISM("Призма Сияние", "Prism Spark", "Переливающиеся бирюзово-розовые искры", "Shimmering cyan-pink pixel sparks", 0xFF22D3EEL, 0xFFF472B6L),
-  INDIGO_PLASMA("Плазменный разряд", "Plasma Surge", "Энергетическая фиолетовая аура эволюции", "Energetic violet evolution surge", 0xFFA855F7L, 0xFF38BDF8L);
+  NONE("Без ауры", "No Aura", "Снять особую ауру и дымку", "Remove special aura & mist", 0x00000000L, 0x00000000L),
+  CHAMPION_GOLD("Золотая аура", "Champion Gold", "Мягкий золотистый дымок Чемпиона и искры", "Soft golden champion mist & sparks", 0xFFFBBF24L, 0xFFFEF08AL),
+  SOHO_CRIMSON("Аура Сохо Crimson", "Soho Crimson", "Тонкий алый дымок в стиле Soho", "Subtle crimson studio mist", 0xFFD71921L, 0xFFFF6B73L),
+  SHINY_PRISM("Призма Сияние", "Prism Spark", "Бирюзово-розовый призматический дымок", "Iridescent cyan-pink mist & sparks", 0xFF22D3EEL, 0xFFF472B6L),
+  INDIGO_PLASMA("Плазменный разряд", "Plasma Surge", "Лёгкий фиолетовый плазменный дымок", "Wispy violet plasma mist", 0xFFA855F7L, 0xFF38BDF8L);
 
   fun localizedLabel(lang: AppLanguage): String = if (lang == AppLanguage.RU) label else labelEn
 }

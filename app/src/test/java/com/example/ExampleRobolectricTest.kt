@@ -98,24 +98,27 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `visual hat thumbnails and weather music companion badges render cleanly`() {
+  fun `visual hat thumbnails and animated weather music companion badges render cleanly`() {
     val starter = PokeGameCatalog.findByDex(1)
+    assertTrue("Expected at least 15 collectible hats plus NONE", PokemonHat.entries.size >= 16)
     PokemonHat.entries.forEach { hat ->
       val thumb = HatAndAuraRenderer.renderHatThumbnailBitmap(hat)
       assertEquals(80, thumb.width)
       assertEquals(80, thumb.height)
     }
-    val badge =
-      WidgetBitmapHelper.renderCompanionBadgeBitmap(
+    val frames =
+      WidgetBitmapHelper.renderCompanionBadgeFrames(
         pokemon = starter,
         spriteBitmap = null,
         aura = com.example.data.model.PokemonAura.CHAMPION_GOLD,
-        hat = PokemonHat.CROWN,
+        hat = PokemonHat.VIKING_HELM,
         weather = com.example.data.model.WeatherCondition.SNOW,
         isMusicActive = true,
+        sizePx = 72,
       )
-    assertEquals(128, badge.width)
-    assertEquals(128, badge.height)
+    assertEquals(8, frames.size)
+    assertEquals(72, frames.first().width)
+    assertEquals(72, frames.first().height)
   }
 
   @Test

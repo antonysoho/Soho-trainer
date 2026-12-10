@@ -40,7 +40,10 @@ class SohoMediaListenerService : NotificationListenerService() {
       mgr.addOnActiveSessionsChangedListener(sessionsListener, component)
       val current = mgr.getActiveSessions(component)
       bindControllers(current)
-      publishFromControllers(current)
+      val published = publishFromControllers(current)
+      if (!published) {
+        scanActiveMediaNotifications()
+      }
     }
   }
 
@@ -53,34 +56,52 @@ class SohoMediaListenerService : NotificationListenerService() {
 
   override fun onNotificationPosted(sbn: StatusBarNotification?) {
     val notif = sbn?.notification ?: return
-    val isTransport =
-      notif.category == Notification.CATEGORY_TRANSPORT ||
-        notif.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
-    if (!isTransport) return
+    if (!isMediaNotification(notif)) return
 
     // Prefer MediaSession metadata if available, fall back to notification extras
     val refreshed = refreshActiveMediaSessions()
     if (!refreshed) {
-      val extras = notif.extras
-      val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-      val artist = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-      if (title.isNotEmpty()) {
-        MusicPlayerHelper.updateTrackMetadata(
-          context = applicationContext,
-          title = title,
-          artist = artist,
-          isPlaying = MusicPlayerHelper.isAudioActive(applicationContext),
-        )
-        pushWidgets()
-      }
+      publishFromNotification(notif)
     }
   }
 
   override fun onNotificationRemoved(sbn: StatusBarNotification?) {
     val notif = sbn?.notification ?: return
-    if (notif.category == Notification.CATEGORY_TRANSPORT || notif.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) {
+    if (isMediaNotification(notif)) {
       refreshActiveMediaSessions()
     }
+  }
+
+  private fun isMediaNotification(notif: Notification): Boolean {
+    val template = notif.extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+    return notif.category == Notification.CATEGORY_TRANSPORT ||
+      notif.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
+      template.contains("MediaStyle", ignoreCase = true)
+  }
+
+  private fun scanActiveMediaNotifications() {
+    val active = runCatching { activeNotifications }.getOrNull().orEmpty()
+    for (sbn in active) {
+      val notif = sbn.notification ?: continue
+      if (isMediaNotification(notif) && publishFromNotification(notif)) {
+        break
+      }
+    }
+  }
+
+  private fun publishFromNotification(notif: Notification): Boolean {
+    val extras = notif.extras ?: return false
+    val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+    val artist = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+    if (title.isEmpty()) return false
+    MusicPlayerHelper.updateTrackMetadata(
+      context = applicationContext,
+      title = title,
+      artist = artist,
+      isPlaying = MusicPlayerHelper.isAudioActive(applicationContext),
+    )
+    pushWidgets()
+    return true
   }
 
   private fun refreshActiveMediaSessions(): Boolean {
@@ -97,11 +118,21 @@ class SohoMediaListenerService : NotificationListenerService() {
       val cb =
         object : MediaController.Callback() {
           override fun onMetadataChanged(metadata: MediaMetadata?) {
-            publishFromControllers(controllers)
+            val mgr = sessionManager ?: (getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager)
+            val component = ComponentName(this@SohoMediaListenerService, SohoMediaListenerService::class.java)
+            val latest = runCatching { mgr?.getActiveSessions(component) }.getOrNull().orEmpty().ifEmpty { listOf(controller) }
+            if (!publishFromControllers(latest)) {
+              scanActiveMediaNotifications()
+            }
           }
 
           override fun onPlaybackStateChanged(state: PlaybackState?) {
-            publishFromControllers(controllers)
+            val mgr = sessionManager ?: (getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager)
+            val component = ComponentName(this@SohoMediaListenerService, SohoMediaListenerService::class.java)
+            val latest = runCatching { mgr?.getActiveSessions(component) }.getOrNull().orEmpty().ifEmpty { listOf(controller) }
+            if (!publishFromControllers(latest)) {
+              scanActiveMediaNotifications()
+            }
           }
         }
       runCatching {
@@ -120,13 +151,16 @@ class SohoMediaListenerService : NotificationListenerService() {
 
   private fun publishFromControllers(controllers: List<MediaController>): Boolean {
     val best =
-      controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-        ?: controllers.firstOrNull { !extractTitle(it.metadata).isNullOrBlank() }
+      controllers.firstOrNull {
+        val st = it.playbackState?.state
+        st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
+      } ?: controllers.firstOrNull { !extractTitle(it.metadata).isNullOrBlank() }
         ?: return false
 
     val title = extractTitle(best.metadata).orEmpty()
     val artist = extractArtist(best.metadata).orEmpty()
-    val playing = best.playbackState?.state == PlaybackState.STATE_PLAYING
+    val st = best.playbackState?.state
+    val playing = st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
 
     if (title.isNotBlank() || playing) {
       MusicPlayerHelper.updateTrackMetadata(

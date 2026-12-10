@@ -84,13 +84,20 @@ fun EvolutionLabScreen(
     }
   }
 
+  val hasActiveEvolution = state.activeEvolutions.isNotEmpty()
   val evolvableOwned: List<Gen1Pokemon> =
     remember(state.caughtEntries, state.activeEvolutions) {
       val busyFrom = state.activeEvolutions.map { it.fromDex }.toSet()
       state.caughtEntries.keys
         .map { PokeGameCatalog.findByDex(it) }
         .filter { it.evolvesToDexes.isNotEmpty() && !busyFrom.contains(it.dexNumber) }
-        .sortedBy { it.dexNumber }
+        .sortedWith(
+          compareByDescending<Gen1Pokemon> {
+            (state.caughtEntries[it.dexNumber]?.level ?: 1) >= PokeGameCatalog.EVOLUTION_MIN_LEVEL
+          }
+            .thenByDescending { state.caughtEntries[it.dexNumber]?.level ?: 1 }
+            .thenBy { it.dexNumber }
+        )
     }
 
   LazyColumn(
@@ -167,8 +174,11 @@ fun EvolutionLabScreen(
       }
     } else {
       items(evolvableOwned, key = { it.dexNumber }) { poke ->
+        val pokeLevel = state.caughtEntries[poke.dexNumber]?.level ?: 1
         ReadyToEvolveCard(
           fromPokemon = poke,
+          currentLevel = pokeLevel,
+          hasActiveEvolution = hasActiveEvolution,
           onStart = { toDex -> onStartEvolution(poke.dexNumber, toDex) },
           modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
         )
@@ -246,6 +256,8 @@ private fun ActiveEvolutionCard(
 @Composable
 private fun ReadyToEvolveCard(
   fromPokemon: Gen1Pokemon,
+  currentLevel: Int,
+  hasActiveEvolution: Boolean,
   onStart: (Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -254,11 +266,14 @@ private fun ReadyToEvolveCard(
     mutableIntStateOf(fromPokemon.evolvesToDexes.first())
   }
   val targetPoke = PokeGameCatalog.findByDex(selectedTargetDex)
+  val levelMet = currentLevel >= PokeGameCatalog.EVOLUTION_MIN_LEVEL
+  val canStart = levelMet && !hasActiveEvolution
+  val levelRatio = (currentLevel.toFloat() / PokeGameCatalog.EVOLUTION_MIN_LEVEL.toFloat()).coerceIn(0f, 1f)
 
   Surface(
     shape = RoundedCornerShape(18.dp),
     color = Color(0xFF14161D),
-    border = BorderStroke(0.8.dp, Color(0xFF262934)),
+    border = BorderStroke(if (canStart) 1.dp else 0.8.dp, if (canStart) NothingRed.copy(alpha = 0.7f) else Color(0xFF262934)),
     modifier = modifier,
   ) {
     Column(modifier = Modifier.padding(14.dp)) {
@@ -274,11 +289,28 @@ private fun ReadyToEvolveCard(
             fontWeight = FontWeight.Bold,
           )
           Text(
-            text = strings.duration24hLabel,
+            text = strings.evoLevelProgressFormat.format(currentLevel, PokeGameCatalog.EVOLUTION_MIN_LEVEL),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (levelMet) Color(0xFF00C896) else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.SemiBold,
           )
         }
+      }
+
+      Spacer(modifier = Modifier.height(8.dp))
+      LinearProgressIndicator(
+        progress = { levelRatio },
+        color = if (levelMet) Color(0xFF00C896) else NothingRed,
+        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+      )
+
+      if (!levelMet) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+          text = strings.evoHowItWorksNote.format(PokeGameCatalog.EVOLUTION_MIN_LEVEL),
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
       }
 
       if (fromPokemon.evolvesToDexes.size > 1) {
@@ -302,10 +334,24 @@ private fun ReadyToEvolveCard(
       Spacer(modifier = Modifier.height(10.dp))
       Button(
         onClick = { onStart(selectedTargetDex) },
-        colors = ButtonDefaults.buttonColors(containerColor = NothingRed, contentColor = NothingChalk),
+        enabled = canStart,
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = NothingRed,
+            contentColor = NothingChalk,
+            disabledContainerColor = Color(0xFF23262F),
+            disabledContentColor = Color(0xFF8E9099),
+          ),
         modifier = Modifier.fillMaxWidth().testTag("start_evo_${fromPokemon.dexNumber}"),
       ) {
-        Text(strings.startEvoBtn)
+        Text(
+          text =
+            when {
+              !levelMet -> strings.evoBlockedLevelFormat.format(PokeGameCatalog.EVOLUTION_MIN_LEVEL, currentLevel)
+              hasActiveEvolution -> strings.evoBlockedActive
+              else -> strings.startEvoBtn
+            }
+        )
       }
     }
   }

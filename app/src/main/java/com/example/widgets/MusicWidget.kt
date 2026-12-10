@@ -2,19 +2,21 @@ package com.example.widgets
 
 import android.content.Context
 import android.view.KeyEvent
+import android.widget.RemoteViews
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
-import androidx.glance.Image
-import androidx.glance.ImageProvider
+import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
@@ -35,13 +37,16 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import com.example.R
 import com.example.data.local.WidgetSuiteRepository
 import com.example.data.model.AppLanguage
+import com.example.data.model.DayTimePhase
 import com.example.data.model.PokeGameCatalog
 import com.example.data.model.PokemonAura
 import com.example.services.MusicPlayerHelper
 import com.example.services.PokemonSpriteService
 import com.example.services.WidgetBitmapHelper
+import java.util.Calendar
 import kotlinx.coroutines.delay
 
 class MusicWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -74,6 +79,9 @@ class MusicWidgetControlAction : ActionCallback {
 }
 
 class MusicWidget : GlanceAppWidget() {
+
+  override val sizeMode: SizeMode = SizeMode.Exact
+
   override suspend fun provideGlance(context: Context, id: GlanceId) {
     val repo = WidgetSuiteRepository(context)
     val spriteService = PokemonSpriteService(context)
@@ -85,35 +93,64 @@ class MusicWidget : GlanceAppWidget() {
     val poke = PokeGameCatalog.findByDex(dex)
     val entry = state.caughtEntries[dex]
     val aura = entry?.specialAura ?: PokemonAura.NONE
-    val spriteBmp = spriteService.ensureSpriteCached(dex)
+    val spriteBmp =
+      kotlinx.coroutines.withTimeoutOrNull(1_600L) {
+        spriteService.ensureSpriteCached(dex)
+      } ?: spriteService.loadCachedSpriteBitmap(dex)
 
-    val companionBmp =
-      WidgetBitmapHelper.renderCompanionBadgeBitmap(
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val isNight = (hour >= 23 || hour < 7) && !music.isPlaying
+
+    val frames =
+      WidgetBitmapHelper.renderCompanionBadgeFrames(
         pokemon = poke,
         spriteBitmap = spriteBmp,
         aura = aura,
         hat = state.equippedHat,
         weather = null,
         isMusicActive = music.isPlaying,
-        sizePx = 120,
+        isSleeping = isNight,
+        sizePx = 72,
       )
+
+    val companionRemoteViews =
+      RemoteViews(context.packageName, R.layout.widget_companion_flipper).apply {
+        FRAME_VIEW_IDS.forEachIndexed { idx, viewId ->
+          setImageViewBitmap(viewId, frames.getOrNull(idx) ?: frames.first())
+        }
+      }
 
     provideContent {
       GlanceTheme {
+        val widgetSize = LocalSize.current
+        val pad = if (widgetSize.width < 150.dp || widgetSize.height < 120.dp) 10.dp else 14.dp
+        val availWidth = (widgetSize.width - pad * 2).coerceAtLeast(88.dp)
+        val isCompactHeight = widgetSize.height < 126.dp
+
+        val basePlay = if (isCompactHeight) 34.dp else 40.dp
+        val baseSide = if (isCompactHeight) 30.dp else 34.dp
+        val gap = if (availWidth < 130.dp) 6.dp else 10.dp
+        val maxButtonsSum = (availWidth - gap * 2).coerceAtLeast(66.dp)
+        val totalWanted = basePlay + baseSide * 2
+        val scale = if (totalWanted > maxButtonsSum) (maxButtonsSum.value / totalWanted.value).coerceIn(0.65f, 1f) else 1f
+        val playSize = (basePlay.value * scale).toInt().coerceAtLeast(24).dp
+        val sideSize = (baseSide.value * scale).toInt().coerceAtLeast(22).dp
+        val spriteSize = if (isCompactHeight) 40.dp else 48.dp
+
         Box(
           modifier =
             GlanceModifier
               .fillMaxSize()
               .background(ColorProvider(Color(0xFF16181E)))
               .cornerRadius(24.dp)
-              .padding(14.dp),
+              .padding(pad),
         ) {
           Column(
             modifier = GlanceModifier.fillMaxSize(),
             verticalAlignment = Alignment.Vertical.CenterVertically,
           ) {
             val pokeName = poke.displayName(lang)
-            val needsTrackAccess = music.isPlaying && !music.hasKnownTrack && !music.hasTrackAccess
+            val needsTrackAccess = !music.hasTrackAccess
             val headerClickAction =
               if (needsTrackAccess) {
                 actionRunCallback<MusicWidgetControlAction>(actionParametersOf(KEY_OPEN_TRACK_ACCESS to true))
@@ -125,12 +162,13 @@ class MusicWidget : GlanceAppWidget() {
               modifier = GlanceModifier.fillMaxWidth().clickable(headerClickAction),
               verticalAlignment = Alignment.Vertical.CenterVertically,
             ) {
-              Image(
-                provider = ImageProvider(companionBmp),
-                contentDescription = pokeName,
-                modifier = GlanceModifier.size(48.dp),
-              )
-              Spacer(modifier = GlanceModifier.width(10.dp))
+              Box(modifier = GlanceModifier.size(spriteSize)) {
+                AndroidRemoteViews(
+                  remoteViews = companionRemoteViews,
+                  modifier = GlanceModifier.fillMaxSize(),
+                )
+              }
+              Spacer(modifier = GlanceModifier.width(if (availWidth < 140.dp) 6.dp else 10.dp))
               Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
                   text =
@@ -151,14 +189,14 @@ class MusicWidget : GlanceAppWidget() {
                   maxLines = 1,
                   style = TextStyle(
                     color = ColorProvider(Color(0xFFF5F5F7)),
-                    fontSize = 14.sp,
+                    fontSize = if (isCompactHeight) 13.sp else 14.sp,
                     fontWeight = FontWeight.Bold,
                   ),
                 )
                 Text(
                   text =
                     if (needsTrackAccess) {
-                      if (lang == AppLanguage.RU) "Разрешить названия →" else "Enable track names →"
+                      if (lang == AppLanguage.RU) "Вкл. названия треков →" else "Enable track titles →"
                     } else {
                       music.artistName
                     },
@@ -171,7 +209,7 @@ class MusicWidget : GlanceAppWidget() {
               }
             }
 
-            Spacer(modifier = GlanceModifier.height(10.dp))
+            Spacer(modifier = GlanceModifier.height(if (isCompactHeight) 6.dp else 10.dp))
 
             Row(
               modifier = GlanceModifier.fillMaxWidth(),
@@ -181,8 +219,8 @@ class MusicWidget : GlanceAppWidget() {
               Box(
                 modifier =
                   GlanceModifier
-                    .size(40.dp)
-                    .cornerRadius(20.dp)
+                    .size(sideSize)
+                    .cornerRadius(sideSize / 2)
                     .background(ColorProvider(Color(0xFF23262F)))
                     .clickable(
                       actionRunCallback<MusicWidgetControlAction>(
@@ -191,16 +229,16 @@ class MusicWidget : GlanceAppWidget() {
                     ),
                 contentAlignment = Alignment.Center,
               ) {
-                Text("⏮", style = TextStyle(color = ColorProvider(Color(0xFFF5F5F7)), fontSize = 14.sp))
+                Text("⏮", style = TextStyle(color = ColorProvider(Color(0xFFF5F5F7)), fontSize = 12.sp))
               }
 
-              Spacer(modifier = GlanceModifier.width(12.dp))
+              Spacer(modifier = GlanceModifier.width(gap))
 
               Box(
                 modifier =
                   GlanceModifier
-                    .size(46.dp)
-                    .cornerRadius(23.dp)
+                    .size(playSize)
+                    .cornerRadius(playSize / 2)
                     .background(ColorProvider(if (music.isPlaying) Color(0xFFD71921) else Color(0xFFF5F5F7)))
                     .clickable(
                       actionRunCallback<MusicWidgetControlAction>(
@@ -213,19 +251,19 @@ class MusicWidget : GlanceAppWidget() {
                   text = if (music.isPlaying) "⏸" else "▶",
                   style = TextStyle(
                     color = ColorProvider(if (music.isPlaying) Color(0xFFFFFFFF) else Color(0xFF111214)),
-                    fontSize = 15.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                   ),
                 )
               }
 
-              Spacer(modifier = GlanceModifier.width(12.dp))
+              Spacer(modifier = GlanceModifier.width(gap))
 
               Box(
                 modifier =
                   GlanceModifier
-                    .size(40.dp)
-                    .cornerRadius(20.dp)
+                    .size(sideSize)
+                    .cornerRadius(sideSize / 2)
                     .background(ColorProvider(Color(0xFF23262F)))
                     .clickable(
                       actionRunCallback<MusicWidgetControlAction>(
@@ -234,12 +272,26 @@ class MusicWidget : GlanceAppWidget() {
                     ),
                 contentAlignment = Alignment.Center,
               ) {
-                Text("⏭", style = TextStyle(color = ColorProvider(Color(0xFFF5F5F7)), fontSize = 14.sp))
+                Text("⏭", style = TextStyle(color = ColorProvider(Color(0xFFF5F5F7)), fontSize = 12.sp))
               }
             }
           }
         }
       }
     }
+  }
+
+  companion object {
+    private val FRAME_VIEW_IDS =
+      intArrayOf(
+        R.id.comp_frame_0,
+        R.id.comp_frame_1,
+        R.id.comp_frame_2,
+        R.id.comp_frame_3,
+        R.id.comp_frame_4,
+        R.id.comp_frame_5,
+        R.id.comp_frame_6,
+        R.id.comp_frame_7,
+      )
   }
 }

@@ -34,9 +34,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -186,32 +190,45 @@ fun MusicAndWeatherBentoRow(
     }
   }
 
-  val musicCompanionBadge =
-    remember(companionPokemon.dexNumber, spriteBmp, aura, hat, music.isPlaying) {
-      WidgetBitmapHelper.renderCompanionBadgeBitmap(
+  var animFrame by remember { mutableIntStateOf(0) }
+  LaunchedEffect(companionPokemon.dexNumber, music.isPlaying, condition.weather.condition) {
+    while (true) {
+      delay(280L)
+      animFrame = (animFrame + 1) % 8
+    }
+  }
+
+  val musicCompanionFrames =
+    remember(companionPokemon.dexNumber, spriteBmp, aura, hat, music.isPlaying, condition.isNightSleep) {
+      WidgetBitmapHelper.renderCompanionBadgeFrames(
         pokemon = companionPokemon,
         spriteBitmap = spriteBmp,
         aura = aura,
         hat = hat,
         weather = null,
         isMusicActive = music.isPlaying,
-        sizePx = 112,
-      ).asImageBitmap()
+        isSleeping = condition.isNightSleep && !music.isPlaying,
+        sizePx = 96,
+      ).map { it.asImageBitmap() }
     }
 
   val weather = condition.weather
-  val weatherCompanionBadge =
-    remember(companionPokemon.dexNumber, spriteBmp, aura, hat, weather.condition) {
-      WidgetBitmapHelper.renderCompanionBadgeBitmap(
+  val weatherCompanionFrames =
+    remember(companionPokemon.dexNumber, spriteBmp, aura, hat, weather.condition, condition.isNightSleep, music.isPlaying) {
+      WidgetBitmapHelper.renderCompanionBadgeFrames(
         pokemon = companionPokemon,
         spriteBitmap = spriteBmp,
         aura = aura,
         hat = hat,
         weather = weather.condition,
-        isMusicActive = false,
-        sizePx = 112,
-      ).asImageBitmap()
+        isMusicActive = music.isPlaying,
+        isSleeping = condition.isNightSleep && !music.isPlaying,
+        sizePx = 96,
+      ).map { it.asImageBitmap() }
     }
+
+  val musicCompanionBadge = musicCompanionFrames[animFrame % musicCompanionFrames.size]
+  val weatherCompanionBadge = weatherCompanionFrames[animFrame % weatherCompanionFrames.size]
 
   val companionName = companionPokemon.displayName(strings.lang)
 
@@ -235,7 +252,7 @@ fun MusicAndWeatherBentoRow(
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.SpaceBetween,
         ) {
-          val needsTrackAccess = music.isPlaying && !music.hasKnownTrack && !music.hasTrackAccess
+          val needsTrackAccess = !music.hasTrackAccess
           Column(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenPlayer),
             horizontalAlignment = Alignment.Start,

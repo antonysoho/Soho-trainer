@@ -468,19 +468,22 @@ private fun SpecialVariantPickerDialog(
         }
 
         Text(strings.specialPickerStep2, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        val hasCurrentAura = (state.caughtEntries[selectedDex]?.specialAura ?: PokemonAura.NONE) != PokemonAura.NONE
+        val auraChoices = if (hasCurrentAura) listOf(PokemonAura.NONE) + unlockedAuras else unlockedAuras
         Row(
           modifier = Modifier.horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          unlockedAuras.forEach { aura ->
+          auraChoices.forEach { aura ->
+            val chipColor = if (aura == PokemonAura.NONE) Color(0xFF9A9CA2) else Color(aura.primaryHex)
             FilterChip(
               selected = selectedAura == aura,
               onClick = { selectedAura = aura },
               leadingIcon = {
-                Box(modifier = Modifier.size(10.dp).background(Color(aura.primaryHex), CircleShape))
+                Box(modifier = Modifier.size(10.dp).background(chipColor, CircleShape))
               },
               label = { Text(aura.localizedLabel(strings.lang)) },
-              colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(aura.primaryHex), selectedLabelColor = Color(0xFF0E0F11)),
+              colors = FilterChipDefaults.filterChipColors(selectedContainerColor = chipColor, selectedLabelColor = Color(0xFF0E0F11)),
             )
           }
         }

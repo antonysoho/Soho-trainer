@@ -81,6 +81,11 @@ object MusicPlayerHelper {
 
   fun isTrackAccessGranted(context: Context): Boolean =
     runCatching {
+      val component = ComponentName(context, SohoMediaListenerService::class.java)
+      val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+      if (nm != null && nm.isNotificationListenerAccessGranted(component)) {
+        return@runCatching true
+      }
       val enabled =
         Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
           .orEmpty()
@@ -101,11 +106,14 @@ object MusicPlayerHelper {
         val component = ComponentName(context, SohoMediaListenerService::class.java)
         val sessions = mgr?.getActiveSessions(component).orEmpty()
         val best =
-          sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-            ?: sessions.firstOrNull { !SohoMediaListenerService.extractTitle(it.metadata).isNullOrBlank() }
+          sessions.firstOrNull {
+            val st = it.playbackState?.state
+            st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
+          } ?: sessions.firstOrNull { !SohoMediaListenerService.extractTitle(it.metadata).isNullOrBlank() }
 
         if (best != null) {
-          sessionPlaying = best.playbackState?.state == PlaybackState.STATE_PLAYING
+          val st = best.playbackState?.state
+          sessionPlaying = st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
           val metaTitle = SohoMediaListenerService.extractTitle(best.metadata)
           val metaArtist = SohoMediaListenerService.extractArtist(best.metadata)
           if (!metaTitle.isNullOrBlank()) {
@@ -119,7 +127,7 @@ object MusicPlayerHelper {
     }
 
     val audioActive = isAudioActive(context)
-    val active = sessionPlaying || audioActive || (lastReportedPlaying == true && audioActive)
+    val active = sessionPlaying || audioActive
     val knownTrack = lastTrackTitle.isNotBlank()
 
     val title =
@@ -131,8 +139,8 @@ object MusicPlayerHelper {
     val artist =
       when {
         lastArtistName.isNotBlank() -> lastArtistName
-        active && !trackAccess ->
-          if (lang == AppLanguage.RU) "Нажмите «Трек» для названий" else "Tap to enable track titles"
+        !trackAccess ->
+          if (lang == AppLanguage.RU) "Вкл. названия треков →" else "Enable track titles →"
         active -> if (lang == AppLanguage.RU) "Напарник в ритме ♪" else "Partner in rhythm ♪"
         else -> if (lang == AppLanguage.RU) "Нажмите ▶ для музыки" else "Tap ▶ to play music"
       }

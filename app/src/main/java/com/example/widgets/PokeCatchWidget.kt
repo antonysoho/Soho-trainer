@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -107,8 +106,12 @@ internal object PokeWidgetTapProcessor {
 
     val (before, after, caughtNow) = result
     EvolutionNotificationHelper.dispatchPendingSystemNotifications(context, before, after)
-    spriteService.ensureSpriteCached(after.wildSpawnDexNumber ?: after.screensaverDexNumber)
-    WidgetUpdateCoordinator.updateAllWidgets(context)
+    kotlinx.coroutines.withTimeoutOrNull(1_200L) {
+      spriteService.ensureSpriteCached(after.wildSpawnDexNumber ?: after.screensaverDexNumber)
+    }
+    WidgetUpdateCoordinator.updatePokeWidget(context)
+    WidgetUpdateCoordinator.updateMusicWidget(context)
+    WidgetUpdateCoordinator.updateWeatherWidget(context)
 
     if (!caughtNow) {
       val tapStamp = after.lastTapReactionAtMillis
@@ -159,7 +162,7 @@ class PokeTapWidgetAction : ActionCallback {
 
 class PokeCatchWidget : GlanceAppWidget() {
 
-  override val sizeMode: SizeMode = SizeMode.Responsive(RESPONSIVE_BUCKETS)
+  override val sizeMode: SizeMode = SizeMode.Exact
 
   override suspend fun provideGlance(context: Context, id: GlanceId) {
     val repo = WidgetSuiteRepository(context)
@@ -185,7 +188,11 @@ class PokeCatchWidget : GlanceAppWidget() {
     val activeDex = state.wildSpawnDexNumber ?: state.screensaverDexNumber
     val pokemon = PokeGameCatalog.findByDex(activeDex)
 
-    val spriteBmp = spriteService.ensureSpriteCached(activeDex)
+    val spriteBmp =
+      kotlinx.coroutines.withTimeoutOrNull(1_800L) {
+        spriteService.ensureSpriteCached(activeDex)
+      } ?: spriteService.loadCachedSpriteBitmap(activeDex)
+
     val aura =
       if (isWild) PokemonAura.NONE
       else state.caughtEntries[activeDex]?.specialAura ?: PokemonAura.NONE
@@ -195,7 +202,7 @@ class PokeCatchWidget : GlanceAppWidget() {
         habitat = state.habitatTheme,
         condition = condition,
         isWild = isWild,
-        sizePx = 192,
+        sizePx = 160,
       )
 
     val frames: List<Bitmap> =
@@ -207,7 +214,7 @@ class PokeCatchWidget : GlanceAppWidget() {
         aura = aura,
         hat = state.equippedHat,
         isWild = isWild,
-        frameSizePx = 96,
+        frameSizePx = 84,
       )
 
     val tapIntent =
@@ -271,15 +278,6 @@ class PokeCatchWidget : GlanceAppWidget() {
   }
 
   companion object {
-    private val RESPONSIVE_BUCKETS =
-      setOf(
-        DpSize(58.dp, 58.dp),
-        DpSize(110.dp, 58.dp),
-        DpSize(58.dp, 110.dp),
-        DpSize(110.dp, 110.dp),
-        DpSize(170.dp, 170.dp),
-      )
-
     private val FRAME_VIEW_IDS =
       intArrayOf(
         R.id.poke_frame_0,
@@ -290,8 +288,6 @@ class PokeCatchWidget : GlanceAppWidget() {
         R.id.poke_frame_5,
         R.id.poke_frame_6,
         R.id.poke_frame_7,
-        R.id.poke_frame_8,
-        R.id.poke_frame_9,
       )
   }
 }

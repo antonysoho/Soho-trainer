@@ -33,41 +33,58 @@ object HatAndAuraRenderer {
 
     val primary = aura.primaryHex.toInt()
     val secondary = aura.secondaryHex.toInt()
-    val pulse = 0.88f + 0.16f * sin(phase * 2f * PI).toFloat()
+    val smokePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val phaseRad = phase * 2f * PI.toFloat()
 
-    val glowPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader =
-          RadialGradient(
-            cx,
-            cy,
-            radius * 1.15f * pulse,
-            intArrayOf(withAlpha(primary, 130), withAlpha(secondary, 65), 0x00000000),
-            floatArrayOf(0.25f, 0.68f, 1.0f),
-            Shader.TileMode.CLAMP,
-          )
-      }
-    canvas.drawCircle(cx, cy, radius * 1.15f * pulse, glowPaint)
+    // Soft ambient low-alpha vapor glow behind companion (zero hard ring outline)
+    val baseR = radius * 1.18f
+    smokePaint.shader =
+      RadialGradient(
+        cx,
+        cy,
+        baseR,
+        intArrayOf(withAlpha(primary, 42), withAlpha(secondary, 18), 0x00000000),
+        floatArrayOf(0.15f, 0.62f, 1.0f),
+        Shader.TileMode.CLAMP,
+      )
+    canvas.drawCircle(cx, cy, baseR, smokePaint)
+    smokePaint.shader = null
 
-    val ringPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = withAlpha(primary, 200)
-        style = Paint.Style.STROKE
-        strokeWidth = (radius * 0.075f).coerceAtLeast(1.6f)
-      }
-    val ringRadius = radius * (0.90f + 0.05f * sin(phase * 2f * PI).toFloat())
-    canvas.drawCircle(cx, cy, ringRadius, ringPaint)
+    // Drifting multi-layered smoke wisps orbiting & rising gently around the companion
+    val puffCount = if (aura == PokemonAura.SHINY_PRISM) 7 else 6
+    for (i in 0 until puffCount) {
+      val baseAngle = (i * 2f * PI.toFloat() / puffCount) + phaseRad * 0.45f
+      val drift = (phase + i * 0.19f) % 1f
+      val rise = (drift - 0.5f) * radius * 0.34f
+      val px = cx + cos(baseAngle) * radius * (0.64f + 0.18f * sin(phaseRad + i))
+      val py = cy + sin(baseAngle) * radius * 0.52f - rise
+      val puffR = radius * (0.28f + 0.14f * sin(drift * PI.toFloat()))
+      val puffColor = if (i % 2 == 0) primary else secondary
+      val coreAlpha = (38f * sin(drift * PI.toFloat())).roundToInt().coerceIn(8, 42)
+      smokePaint.shader =
+        RadialGradient(
+          px,
+          py,
+          puffR.coerceAtLeast(3f),
+          intArrayOf(withAlpha(puffColor, coreAlpha), withAlpha(puffColor, coreAlpha / 3), 0x00000000),
+          floatArrayOf(0f, 0.55f, 1f),
+          Shader.TileMode.CLAMP,
+        )
+      canvas.drawCircle(px, py, puffR, smokePaint)
+    }
+    smokePaint.shader = null
 
-    // Crisp pixel orbiting sparkles
+    // Subtle tiny fading pixel wisps inside smoke
     val sparkPaint = Paint().apply { isAntiAlias = false }
-    val count = if (aura == PokemonAura.SHINY_PRISM) 6 else 4
-    val px = (radius * 0.05f).coerceAtLeast(1.5f)
-    for (i in 0 until count) {
-      val angle = phase * 2f * PI.toFloat() + (i * 2f * PI.toFloat() / count)
-      val sx = cx + cos(angle) * ringRadius
-      val sy = cy + sin(angle) * ringRadius
-      sparkPaint.color = if (i % 2 == 0) secondary else primary
-      drawPixelCrossSpark(canvas, sx, sy, px, sparkPaint)
+    val pxSize = (radius * 0.036f).coerceAtLeast(1.2f)
+    for (i in 0 until 3) {
+      val drift = (phase + i * 0.33f) % 1f
+      val a = phaseRad + i * 2.1f
+      val sx = cx + cos(a) * radius * 0.78f
+      val sy = cy + sin(a) * radius * 0.60f - drift * radius * 0.2f
+      val alpha = (95f * sin(drift * PI.toFloat())).roundToInt().coerceIn(20, 95)
+      sparkPaint.color = withAlpha(if (i % 2 == 0) secondary else primary, alpha)
+      drawPixelCrossSpark(canvas, sx, sy, pxSize, sparkPaint)
     }
   }
 
@@ -259,6 +276,90 @@ object HatAndAuraRenderer {
         )
       }
 
+      PokemonHat.BERET -> {
+        renderPixelMatrix(
+          canvas = canvas,
+          rows = gridForHat(hat, fit.hasTallEars),
+          targetWidthPx = fit.hatWidthPx * 1.06f,
+          anchorBottomOverlapRows = 1.6f,
+          accent = accent,
+          accentLight = accentLight,
+          accentDark = accentDark,
+        )
+      }
+
+      PokemonHat.PARTY_HAT -> {
+        renderPixelMatrix(
+          canvas = canvas,
+          rows = gridForHat(hat, fit.hasTallEars),
+          targetWidthPx = fit.hatWidthPx * 0.94f,
+          anchorBottomOverlapRows = 1.5f,
+          accent = accent,
+          accentLight = accentLight,
+          accentDark = accentDark,
+        )
+      }
+
+      PokemonHat.COWBOY_HAT -> {
+        renderPixelMatrix(
+          canvas = canvas,
+          rows = gridForHat(hat, fit.hasTallEars),
+          targetWidthPx = fit.hatWidthPx * 1.24f,
+          anchorBottomOverlapRows = 1.8f,
+          accent = accent,
+          accentLight = accentLight,
+          accentDark = accentDark,
+        )
+      }
+
+      PokemonHat.PIRATE_HAT -> {
+        renderPixelMatrix(
+          canvas = canvas,
+          rows = gridForHat(hat, fit.hasTallEars),
+          targetWidthPx = fit.hatWidthPx * 1.20f,
+          anchorBottomOverlapRows = 1.7f,
+          accent = accent,
+          accentLight = accentLight,
+          accentDark = accentDark,
+        )
+      }
+
+      PokemonHat.VIKING_HELM -> {
+        renderPixelMatrix(
+          canvas = canvas,
+          rows = gridForHat(hat, fit.hasTallEars),
+          targetWidthPx = fit.hatWidthPx * 1.22f,
+          anchorBottomOverlapRows = 1.9f,
+          accent = accent,
+          accentLight = accentLight,
+          accentDark = accentDark,
+        )
+      }
+
+      PokemonHat.HALO -> {
+        renderPixelMatrix(
+          canvas = canvas,
+          rows = gridForHat(hat, fit.hasTallEars),
+          targetWidthPx = fit.hatWidthPx * 0.98f,
+          anchorBottomOverlapRows = -2.2f,
+          accent = accent,
+          accentLight = accentLight,
+          accentDark = accentDark,
+        )
+      }
+
+      PokemonHat.TOP_HAT -> {
+        renderPixelMatrix(
+          canvas = canvas,
+          rows = gridForHat(hat, fit.hasTallEars),
+          targetWidthPx = fit.hatWidthPx * 1.08f,
+          anchorBottomOverlapRows = 1.6f,
+          accent = accent,
+          accentLight = accentLight,
+          accentDark = accentDark,
+        )
+      }
+
       PokemonHat.CROWN -> {
         // Indigo League Crown with central gemstone colored to the Pokémon's element!
         val grid =
@@ -286,6 +387,89 @@ object HatAndAuraRenderer {
 
     canvas.restore()
   }
+
+  private fun gridForHat(hat: PokemonHat, hasTallEars: Boolean = false): List<String> =
+    when (hat) {
+      PokemonHat.BERET ->
+        listOf(
+          "......KKK.......",
+          "....KKDDDK......",
+          "..KKRRRRRRKKK...",
+          ".KRRRRRRRRRRRK..",
+          ".KRRRAARRRRRDK..",
+          "..KRRRRDDDDDDK..",
+          "...KKKKKKKKKK...",
+          "................",
+        )
+      PokemonHat.PARTY_HAT ->
+        listOf(
+          "......KWK.......",
+          "......KYK.......",
+          ".....KBBBK......",
+          "....KRRRRRK.....",
+          "....KYYYYYK.....",
+          "...KBBBBBBBK....",
+          "...KRRRRRRRK....",
+          "..KAAAAAAAAAK...",
+          "..KKKKKKKKKKK...",
+        )
+      PokemonHat.COWBOY_HAT ->
+        listOf(
+          "....KKKKKKKK....",
+          "...KTTTTTTTTK...",
+          "...KTTKKKKTTK...",
+          "...KTRRRRRRTK...",
+          ".KKTTTTTTTTTTKK.",
+          "KTTTOOOOOOOOTTTK",
+          ".KKKKKKKKKKKKKK.",
+          "................",
+        )
+      PokemonHat.PIRATE_HAT ->
+        listOf(
+          ".....KKKKKK.....",
+          "...KKMMMMMMKK...",
+          "..KMMMYYYYMMMK..",
+          ".KMMMMYWWYMMMMK.",
+          "KMMMMMYYYYMMMMMK",
+          "KYYYYMMMMMMMMYYK",
+          ".KKKKKKKKKKKKKK.",
+          "................",
+        )
+      PokemonHat.VIKING_HELM ->
+        listOf(
+          ".KK..........KK.",
+          "KWK..KKKKKK..KWK",
+          "KWCKKMMMMMMKKCWK",
+          ".KKCMMMMMMMMCKK.",
+          "..KMMMAYYAMMMK..",
+          "..KCCCCCCCCCCK..",
+          "..KKKKKKKKKKKK..",
+          "................",
+        )
+      PokemonHat.HALO ->
+        listOf(
+          "...KKKKKKKKKK...",
+          ".KKYYYYYYYYYYKK.",
+          "KYYKK......KKYYK",
+          "KYYK........KYYK",
+          ".KKYYYYYYYYYYKK.",
+          "...KKKKKKKKKK...",
+          "................",
+          "................",
+        )
+      PokemonHat.TOP_HAT ->
+        listOf(
+          "...KKKKKKKKKK...",
+          "...KMMMMMMMMK...",
+          "...KMMCMMMMMK...",
+          "...KMMMMMMMMK...",
+          "...KRRRRRRRRK...",
+          ".KKMMMMMMMMMMKK.",
+          "KMMMMMMMMMMMMMMK",
+          ".KKKKKKKKKKKKKK.",
+        )
+      else -> emptyList()
+    }
 
   /**
    * Pixel-art Soho Headphones whose headband & ear cups stretch/hug to each species' earSpanPx!
@@ -375,6 +559,9 @@ object HatAndAuraRenderer {
             'B' -> 0xFF38BDF8.toInt()
             'N' -> 0xFF312E81.toInt()
             'G' -> 0xFF22C55E.toInt()
+            'M' -> 0xFF334155.toInt()
+            'C' -> 0xFF94A3B8.toInt()
+            'T' -> 0xFF92400E.toInt()
             'A' -> accent
             'L' -> accentLight
             'Z' -> accentDark
@@ -514,6 +701,13 @@ object HatAndAuraRenderer {
             "KOOOOOOOOOOOOOOK",
             "KKKKKKKKKKKKKKKK",
           )
+        PokemonHat.BERET,
+        PokemonHat.PARTY_HAT,
+        PokemonHat.COWBOY_HAT,
+        PokemonHat.PIRATE_HAT,
+        PokemonHat.VIKING_HELM,
+        PokemonHat.HALO,
+        PokemonHat.TOP_HAT, -> gridForHat(hat)
         PokemonHat.NONE, PokemonHat.HEADPHONES -> emptyList()
       }
 

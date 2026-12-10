@@ -263,8 +263,12 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
         EvolutionNotificationHelper.dispatchPendingSystemNotifications(appContext, before, after)
         val name = PokeGameCatalog.findByDex(dexNumber).displayName(lang)
         _statusBanner.value =
-          if (lang == AppLanguage.RU) "$name получил особую ауру: ${aura.localizedLabel(lang)}!"
-          else "$name unlocked special aura: ${aura.localizedLabel(lang)}!"
+          if (aura == PokemonAura.NONE) {
+            if (lang == AppLanguage.RU) "$name: аура снята" else "$name: aura removed"
+          } else {
+            if (lang == AppLanguage.RU) "$name получил особую ауру: ${aura.localizedLabel(lang)}!"
+            else "$name unlocked special aura: ${aura.localizedLabel(lang)}!"
+          }
         WidgetUpdateCoordinator.updateAllWidgets(appContext)
       }
     }
@@ -416,7 +420,7 @@ class PixelWidgetsViewModel(application: Application) : AndroidViewModel(applica
 
   fun openMusicPlayerApp() {
     val snap = _musicSnapshot.value
-    if (snap.isPlaying && !snap.hasKnownTrack && !snap.hasTrackAccess) {
+    if (!snap.hasTrackAccess) {
       MusicPlayerHelper.openTrackAccessSettings(appContext)
     } else {
       MusicPlayerHelper.openSystemMusicApp(appContext)
